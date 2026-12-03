@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Services\CheckoutService;
 use App\Services\OrderManagementService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,13 +42,24 @@ class OrderManagementController extends Controller
     {
         abort_unless($invoice->channel === 'Online', 404);
 
-        // A GCash order needs the Ref. No. from the customer's GCash receipt, entered by staff when completing it.
-        $paidByGCash = $invoice->payment?->payment_method === 'GCash';
+        // A GCash order needs the 13-digit Ref. No. from the customer's GCash receipt; a card or online banking order
+        // needs the transaction reference. Staff enter it when completing the order. Cash needs none.
+        $method = $invoice->payment?->payment_method;
+        $messages = Payment::referenceMessages();
+        $rules = ['nullable', 'prohibited'];
+        if ($method === 'GCash') {
+            $rules = ['required', ...Payment::referenceFormat()];
+        } elseif (in_array($method, CheckoutService::REFERENCE_METHODS, true)) {
+            $rules = ['required', ...Payment::transactionReferenceFormat()];
+            $messages = [
+                'reference_no.required' => 'Enter the transaction reference number of the payment.',
+                'reference_no.regex' => 'The reference number has 6 to 30 letters or digits.',
+                'reference_no.unique' => 'This reference number was already used for another payment.',
+            ];
+        }
+
         $request->merge(['reference_no' => Payment::normalizeReference($request->input('reference_no'))]);
-        $data = $request->validate(
-            ['reference_no' => $paidByGCash ? ['required', ...Payment::referenceFormat()] : ['nullable', 'prohibited']],
-            Payment::referenceMessages(),
-        );
+        $data = $request->validate(['reference_no' => $rules], $messages);
 
         $this->orders->complete($invoice, $request->user(), $data['reference_no'] ?? null);
 

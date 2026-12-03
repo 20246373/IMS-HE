@@ -29,6 +29,7 @@
   @error('description')<div class="field-error">{{ $message }}</div>@enderror
  </div>
  <x-field label="Unit price" name="unit_price" type="number" step="0.01" min="0.01" :value="$product?->unit_price" prefix="₱" />
+ <x-field label="Weight per unit (kg), used for the delivery fee" name="weight_kg" type="number" step="0.01" min="0.01" :value="$product?->weight_kg" :required="false" />
  @unless($product?->exists)
   <x-field label="Stock quantity" name="stock_quantity" type="number" min="0" :value="$product?->stock_quantity ?? 0" />
  @endunless

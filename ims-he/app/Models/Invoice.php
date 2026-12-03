@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Vat;
 use Illuminate\Database\Eloquent\Model;
 
 class Invoice extends Model
@@ -14,7 +15,7 @@ class Invoice extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['invoice_date' => 'date'];
+    protected $casts = ['invoice_date' => 'date', 'pickup_at' => 'datetime', 'delivery_fee' => 'decimal:2'];
 
     public function customer()
     {
@@ -50,5 +51,23 @@ class Invoice extends Model
             'Pickup' => 'Pick up at store',
             default => 'In-store purchase',
         };
+    }
+
+    /** The goods only: the total without the delivery fee. */
+    public function itemsSubtotal(): float
+    {
+        return round((float) $this->total_amount - (float) $this->delivery_fee, 2);
+    }
+
+    /** VAT already included in the total (prices are VAT-inclusive). */
+    public function vatAmount(): float
+    {
+        return Vat::includedIn((float) $this->total_amount);
+    }
+
+    /** The total without its VAT, as shown on the receipt. */
+    public function vatableSales(): float
+    {
+        return round((float) $this->total_amount - $this->vatAmount(), 2);
     }
 }

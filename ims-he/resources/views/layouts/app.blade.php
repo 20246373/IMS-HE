@@ -17,7 +17,7 @@
  nav.staff-nav .nav-section{padding:1.1rem .8rem .4rem;color:#d3e0ef;font-size:.8rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
  nav.staff-nav .nav-sp{flex:1;min-height:1rem}
  nav.staff-nav .nav-dropdown{border-radius:9px}
- nav.staff-nav .nav-dropdown summary{position:relative;display:flex;align-items:center;min-height:42px;padding:0 2rem 0 .8rem;border-radius:9px;color:#d9e4f1;font-size:.94rem;font-weight:500;transition:background .16s ease,color .16s ease}
+ nav.staff-nav .nav-dropdown summary{position:relative;display:flex;align-items:center;min-height:42px;padding:0 2rem 0 .8rem;border-radius:99px;color:#d9e4f1;font-size:.94rem;font-weight:500;transition:background .16s ease,color .16s ease}
  nav.staff-nav .nav-dropdown summary:hover{background:#ffffff14;color:#fff}
  nav.staff-nav .nav-dropdown summary:after{content:"";position:absolute;right:.95rem;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .16s ease}
  nav.staff-nav .nav-dropdown[open] summary:after{transform:rotate(225deg) translate(-1px,-1px)}
@@ -311,6 +311,7 @@
  .storefront .sf-logout button:hover{color:#1f3a5f;background:none}
  .sf-cart{position:relative;display:inline-flex;align-items:center;gap:.3rem}
  .sf-cart b{display:inline-grid;place-items:center;min-width:1.25rem;height:1.25rem;padding:0 .3rem;border-radius:999px;background:#f2b705;color:#1a1a1a;font-size:.72rem}
+ .sf-cart b[hidden]{display:none}   /* an empty cart shows no highlighted count */
  /* Footer: light text on navy. ".storefront" in front so storefront.css's navy link color does not win. */
  body.storefront{min-height:100vh;display:flex;flex-direction:column}
  body.storefront main{flex:1 0 auto;width:100%;box-sizing:border-box}
@@ -577,7 +578,10 @@
                 @auth('customer')
                     <a class="sf-cart" href="{{ route('customer.cart.index') }}">
                         Cart
-                        <b id="cart-count">{{ auth('customer')->user()->cart?->items()->sum('quantity') ?? 0 }}</b>
+                        @php
+                            $cartCount = (int) (auth('customer')->user()->cart?->items()->sum('quantity') ?? 0);
+                        @endphp
+                        <b id="cart-count" {{ $cartCount === 0 ? 'hidden' : '' }}>{{ $cartCount }}</b>
                     </a>
                     <a href="{{ route('customer.orders.index') }}">My Orders</a>
                     <a href="{{ route('customer.account') }}">My Account</a>
@@ -660,6 +664,14 @@
   input.dispatchEvent(new Event('input', { bubbles: true }));   // lets pages react, e.g. the cart's auto-update
  });
 
+ // The cart count in the header: highlighted only while the cart has something in it.
+ window.setCartCount = function (n) {
+  var badge = document.getElementById('cart-count');
+  if (!badge) return;
+  badge.textContent = n;
+  badge.hidden = !(Number(n) > 0);
+ };
+
  // Cart forms marked data-cart-add submit in the background, so the shopper stays on the page.
  // Success shows a short confirmation with a "View cart" link; guests are sent to the customer login.
  (function () {
@@ -700,8 +712,7 @@
    }).then(function (r) {
     if (!r) return;
     if (!r.ok) throw new Error(r.data.errors && r.data.errors.quantity ? r.data.errors.quantity[0] : (r.data.message || 'Could not add to cart.'));
-    var count = document.getElementById('cart-count');
-    if (count) count.textContent = r.data.count;
+    window.setCartCount(r.data.count);
     showToast(r.data.message);
     button.textContent = 'Added ✓';
     button.classList.add('added');

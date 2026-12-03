@@ -35,8 +35,9 @@
                 <strong>Order #:</strong> {{ $invoice->invoice_id }}<br>
                 <strong>Channel:</strong> {{ $invoice->channel ?? 'Online' }}<br>
                 <strong>Pickup or Delivery:</strong> {{ $invoice->fulfillmentLabel() }}<br>
+                @if($invoice->pickup_at)<strong>Pickup Schedule:</strong> {{ $invoice->pickup_at->format('M d, Y \\a\\t g:i A') }}<br>@endif
                 <strong>Payment Method:</strong> {{ $invoice->payment?->payment_method ?? 'Cash' }}@if($invoice->payment?->reference_no)<br>
-                <strong>GCash Ref. No.:</strong> {{ $invoice->payment->reference_no }}@endif
+                <strong>{{ $invoice->payment->payment_method === 'GCash' ? 'GCash Ref. No.' : 'Ref. No.' }}:</strong> {{ $invoice->payment->reference_no }}@endif
             </div>
         </div>
     </div>
@@ -69,11 +70,29 @@
             @endforeach
         </tbody>
         <tfoot>
+            @if((float) $invoice->delivery_fee > 0)
+                <tr>
+                    <td colspan="3" style="text-align: right; color: #4b5563;">Items Subtotal</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ money($invoice->itemsSubtotal()) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3" style="text-align: right; color: #4b5563;">Delivery Fee</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ money($invoice->delivery_fee) }}</td>
+                </tr>
+            @endif
             <tr style="border-top: 2px solid #1f3a5f;">
                 <td colspan="3" style="text-align: right; font-weight: 700; font-size: 1rem; padding-top: 0.85rem;">Grand Total</td>
                 <td style="text-align: right; font-size: 1.25rem; font-weight: 800; color: #1f3a5f; padding-top: 0.85rem; white-space: nowrap;">
                     {{ money($invoice->total_amount) }}
                 </td>
+            </tr>
+            <tr>
+                <td colspan="3" style="text-align: right; font-size: 0.85rem; color: #6b7280; border-bottom: 0;">Vatable Sales</td>
+                <td style="text-align: right; font-size: 0.85rem; color: #6b7280; white-space: nowrap; border-bottom: 0;">{{ money($invoice->vatableSales()) }}</td>
+            </tr>
+            <tr>
+                <td colspan="3" style="text-align: right; font-size: 0.85rem; color: #6b7280; border-bottom: 0;">VAT ({{ \App\Support\Vat::percent() }}%) included in total</td>
+                <td style="text-align: right; font-size: 0.85rem; color: #6b7280; white-space: nowrap; border-bottom: 0;">{{ money($invoice->vatAmount()) }}</td>
             </tr>
         </tfoot>
     </table>

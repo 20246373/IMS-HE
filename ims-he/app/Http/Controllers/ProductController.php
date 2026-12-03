@@ -220,6 +220,7 @@ class ProductController extends Controller
             'category_id' => ['required', 'integer', 'exists:categories,category_id'],
             'description' => ['nullable', 'string', 'max:255'],
             'unit_price' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
+            'weight_kg' => ['nullable', 'numeric', 'min:0.01', 'max:99999.99'],
             'reorder_level' => ['required', 'integer', 'min:0', 'max:4294967295'],
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,supplier_id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],

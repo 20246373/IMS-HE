@@ -38,7 +38,32 @@
                     @endforeach
                 </div>
                 <p style="font-size: 0.85rem; color: #6b7280; margin: 0.75rem 0 0;" data-show-for="Pickup">Our store team will contact you when your order is ready to pick up.</p>
-                <p style="font-size: 0.85rem; color: #6b7280; margin: 0.75rem 0 0;" data-show-for="Delivery">Our store team will contact you to arrange the delivery.</p>
+                <p style="font-size: 0.85rem; color: #6b7280; margin: 0.75rem 0 0;" data-show-for="Delivery">Our store team will contact you to arrange the delivery. A delivery fee applies (see your order summary).</p>
+
+                {{-- Pickup day and time: only shown (and only sent) for Pickup --}}
+                <div data-show-for="Pickup" style="margin-top: 1rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                        <div class="field">
+                            <label for="pickup_date" class="required">Pickup day</label>
+                            <select id="pickup_date" name="pickup_date" required>
+                                @foreach($pickupDates as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('pickup_date', array_key_first($pickupDates)) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error('pickup_date')<div class="field-error">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="field">
+                            <label for="pickup_time" class="required">Pickup time</label>
+                            <select id="pickup_time" name="pickup_time" required>
+                                @foreach($pickupSlots as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('pickup_time', '10:00') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error('pickup_time')<div class="field-error">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                    <p style="font-size: 0.8rem; color: #6b7280; margin: 0.25rem 0 0;">Same-day pickup needs at least {{ config('checkout.pickup.lead_hours') }} hours' notice.</p>
+                </div>
                 @error('fulfillment')
                     <p style="color: #dc2626; font-size: 0.85rem; margin-top: 0.5rem;">{{ $message }}</p>
                 @enderror
@@ -94,12 +119,18 @@
                         </label>
                     @endforeach
                 </div>
+                <p data-method-hint="Cash" style="font-size: 0.85rem; color: #6b7280; margin: 0.75rem 0 0;">Pay in cash when you pick up or receive your order.</p>
+                @foreach(['GCash', 'Credit/Debit Card', 'Online Banking'] as $online)
+                    <p data-method-hint="{{ $online }}" hidden style="font-size: 0.85rem; color: #6b7280; margin: 0.75rem 0 0;">
+                        No online payment is taken on this page. Pay by {{ $online }} as the store team instructs; they will record your transaction reference number when they confirm your order.
+                    </p>
+                @endforeach
                 @error('payment_method')
                     <p style="color: #dc2626; font-size: 0.85rem; margin-top: 0.5rem;">{{ $message }}</p>
                 @enderror
             </div>
 
-            <button type="submit" class="btn-primary" style="width: 100%; padding: 0.85rem; font-size: 1.05rem; font-weight: 700; margin-top: 0.5rem;">
+            <button type="submit" class="btn-primary" id="place-order" style="width: 100%; padding: 0.85rem; font-size: 1.05rem; font-weight: 700; margin-top: 0.5rem;">
                 Place Order Now
             </button>
         </form>
@@ -130,30 +161,108 @@
                 </tbody>
             </table>
 
-            <div style="border-top: 2px dashed #e5e7eb; padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-weight: 700; font-size: 1rem;">Total Amount</span>
-                <span style="font-size: 1.3rem; font-weight: 800; color: #1f3a5f;">{{ money($total) }}</span>
+            <div style="display: flex; justify-content: space-between; margin: 0.5rem 0; font-size: 0.9rem;">
+                <span style="color: #4b5563;">Items subtotal</span>
+                <strong style="color: #111827;">{{ money($total) }}</strong>
             </div>
+            <div data-show-for="Delivery" style="display: flex; justify-content: space-between; margin: 0.5rem 0; font-size: 0.9rem;">
+                <span style="color: #4b5563;">Delivery fee</span>
+                <strong style="color: #111827;">{{ money($deliveryFee) }}</strong>
+            </div>
+            <div data-show-for="Pickup" style="display: flex; justify-content: space-between; margin: 0.5rem 0; font-size: 0.9rem;">
+                <span style="color: #4b5563;">Pickup</span>
+                <strong style="color: #059669;">No delivery fee</strong>
+            </div>
+
+            <div style="border-top: 2px dashed #e5e7eb; padding-top: 0.75rem; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-weight: 700; font-size: 1rem;">Total Amount</span>
+                <span id="checkout-total" style="font-size: 1.3rem; font-weight: 800; color: #1f3a5f;">{{ money($total) }}</span>
+            </div>
+            <p style="font-size: 0.8rem; color: #6b7280; margin: 0.5rem 0 0; text-align: right;">
+                Includes {{ \App\Support\Vat::percent() }}% VAT of <span id="checkout-vat">{{ money(\App\Support\Vat::includedIn((float) $total)) }}</span>
+            </p>
         </div>
     </div>
 </div>
+
+{{-- "Are you sure?" step: opened by the Place Order button, filled in from the form the customer just completed --}}
+<dialog id="confirm-order" class="modal-dialog" onclick="if (event.target === this) this.close()">
+    <h3 tabindex="-1" autofocus>Confirm your order</h3>
+    <p style="font-size: 0.9rem; color: #4b5563; margin: 0 0 0.75rem;">Please check the details below before placing your order.</p>
+    <dl style="margin: 0; font-size: 0.9rem; display: grid; grid-template-columns: auto 1fr; gap: 0.4rem 1rem;">
+        <dt style="color: #6b7280;">Items</dt><dd style="margin: 0; text-align: right;">{{ $items->sum('quantity') }} item(s)</dd>
+        <dt style="color: #6b7280;">Order type</dt><dd id="confirm-fulfillment" style="margin: 0; text-align: right;"></dd>
+        <dt style="color: #6b7280;" id="confirm-where-label"></dt><dd id="confirm-where" style="margin: 0; text-align: right;"></dd>
+        <dt style="color: #6b7280;">Payment</dt><dd id="confirm-payment" style="margin: 0; text-align: right;"></dd>
+        <dt style="color: #111827; font-weight: 700;">Total</dt><dd id="confirm-total" style="margin: 0; text-align: right; font-weight: 800; color: #1f3a5f;"></dd>
+    </dl>
+    <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem;">
+        <button type="button" class="btn-primary" id="confirm-back" style="background: #ffffff; color: #1f3a5f; border: 1px solid #1f3a5f;">Go back</button>
+        <button type="button" class="btn-primary" id="confirm-place">Yes, place order</button>
+    </div>
+</dialog>
 @endsection
 @push('scripts')
 <script>
  // Pickup / Delivery: show only the parts for the chosen option. Hidden inputs are disabled so they are not sent,
- // which means the address is only required (and only saved) for Delivery.
+ // which means the address is only required (and only saved) for Delivery and the pickup time only for Pickup.
+ // The order total follows the choice: the delivery fee is added only for Delivery.
  (function () {
+  var itemsTotal = {{ json_encode((float) $total) }}, deliveryFee = {{ json_encode((float) $deliveryFee) }}, vatRate = {{ json_encode(\App\Support\Vat::rate()) }};
+  var peso = function (n) { return '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var form = document.querySelector('form[action="{{ route('customer.checkout.store') }}"]');
   var radios = document.querySelectorAll('input[name=fulfillment]');
+  var placeButton = document.getElementById('place-order');
+  var dialog = document.getElementById('confirm-order');
+
+  function chosen() { return (document.querySelector('input[name=fulfillment]:checked') || {}).value; }
+  function currentTotal() { return itemsTotal + (chosen() === 'Delivery' ? deliveryFee : 0); }
+
   function apply() {
-   var chosen = (document.querySelector('input[name=fulfillment]:checked') || {}).value;
+   var choice = chosen();
    document.querySelectorAll('[data-show-for]').forEach(function (el) {
-    var show = el.dataset.showFor === chosen;
+    var show = el.dataset.showFor === choice;
     el.hidden = !show;
     el.querySelectorAll('input, select, textarea').forEach(function (input) { input.disabled = !show; });
    });
+   var total = currentTotal();
+   document.getElementById('checkout-total').textContent = peso(total);
+   document.getElementById('checkout-vat').textContent = peso(Math.round(total * vatRate / (1 + vatRate) * 100) / 100);
   }
   radios.forEach(function (r) { r.addEventListener('change', apply); });
   apply();
+
+  // Only the hint for the chosen payment method is shown.
+  function applyMethod() {
+   var method = (document.querySelector('input[name=payment_method]:checked') || {}).value;
+   document.querySelectorAll('[data-method-hint]').forEach(function (el) { el.hidden = el.dataset.methodHint !== method; });
+  }
+  document.querySelectorAll('input[name=payment_method]').forEach(function (r) { r.addEventListener('change', applyMethod); });
+  applyMethod();
+
+  // Place Order opens the confirmation first; the order is only sent when the customer confirms.
+  function selectedText(id) { var select = document.getElementById(id); return select.options[select.selectedIndex].text; }
+  form.addEventListener('submit', function (e) {
+   if (form.dataset.confirmed) return;
+   e.preventDefault();
+   if (!form.reportValidity()) return;
+   var delivery = chosen() === 'Delivery';
+   document.getElementById('confirm-fulfillment').textContent = delivery ? 'Delivery' : 'Pick up at store';
+   document.getElementById('confirm-where-label').textContent = delivery ? 'Deliver to' : 'Pickup';
+   var address = form.querySelector('input[name=address]');
+   document.getElementById('confirm-where').textContent = delivery
+    ? (address ? address.value : @json((string) $customer->address))
+    : selectedText('pickup_date') + ', ' + selectedText('pickup_time');
+   document.getElementById('confirm-payment').textContent = (document.querySelector('input[name=payment_method]:checked') || {}).value;
+   document.getElementById('confirm-total').textContent = peso(currentTotal()) + (delivery ? ' (incl. delivery fee)' : '');
+   dialog.showModal();
+  });
+  document.getElementById('confirm-back').addEventListener('click', function () { dialog.close(); });
+  document.getElementById('confirm-place').addEventListener('click', function () {
+   this.disabled = true;                       // one click only: no double orders
+   form.dataset.confirmed = '1';
+   form.submit();
+  });
  })();
 </script>
 @endpush

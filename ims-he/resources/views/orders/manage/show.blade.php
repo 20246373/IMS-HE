@@ -9,9 +9,12 @@
    <div><dt>Date</dt><dd>{{ $invoice->invoice_date->format('M d, Y') }}</dd></div>
    <div><dt>Number of items</dt><dd>{{ $invoice->items->sum('quantity') }}</dd></div>
    <div><dt>Pickup or delivery</dt><dd><strong>{{ $invoice->fulfillmentLabel() }}</strong></dd></div>
+   @if($invoice->pickup_at)<div><dt>Pickup schedule</dt><dd><strong>{{ $invoice->pickup_at->format('M d, Y \\a\\t g:i A') }}</strong></dd></div>@endif
    <div><dt>Payment method</dt><dd>{{ $invoice->payment?->payment_method }}</dd></div>
-   @if($invoice->payment?->reference_no)<div><dt>GCash reference no.</dt><dd>{{ $invoice->payment->reference_no }}</dd></div>@endif
+   @if($invoice->payment?->reference_no)<div><dt>{{ $invoice->payment->payment_method === 'GCash' ? 'GCash reference no.' : 'Transaction reference no.' }}</dt><dd>{{ $invoice->payment->reference_no }}</dd></div>@endif
+   @if((float) $invoice->delivery_fee > 0)<div><dt>Delivery fee</dt><dd>{{ money($invoice->delivery_fee) }}</dd></div>@endif
    <div><dt>Total</dt><dd><strong>{{ money($invoice->total_amount) }}</strong></dd></div>
+   <div><dt>VAT included ({{ \App\Support\Vat::percent() }}%)</dt><dd>{{ money($invoice->vatAmount()) }}</dd></div>
   </dl>
   <section class="details-aside">
    <h3>Customer</h3>
@@ -45,6 +48,11 @@
     {{-- Paid by GCash: staff enter the Ref. No. from the customer's GCash receipt when completing the order --}}
     <div class="gcash-ref">
      <x-field label="GCash reference no." name="reference_no" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="13-digit Ref. No. on the GCash receipt" />
+    </div>
+   @elseif(in_array($invoice->payment?->payment_method, \App\Services\CheckoutService::REFERENCE_METHODS, true))
+    {{-- Paid by card or online banking: staff enter the transaction reference from the payment confirmation --}}
+    <div class="gcash-ref">
+     <x-field label="Transaction reference no." name="reference_no" maxlength="30" autocomplete="off" placeholder="Reference no. from the card or bank confirmation" />
     </div>
    @endif
   </form>

@@ -21,6 +21,7 @@ class Product extends Model
         'brand',
         'description',
         'unit_price',
+        'weight_kg',
         'stock_quantity',
         'reorder_level',
         'image_path',

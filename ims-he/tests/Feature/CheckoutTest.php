@@ -53,6 +53,7 @@ class CheckoutTest extends TestCase
         return array_merge([
             'first_name' => 'Juan', 'last_name' => 'Cruz', 'contact_number' => '09171234567',
             'address' => 'Baguio City', 'payment_method' => 'Cash', 'fulfillment' => 'Delivery',
+            'pickup_date' => today()->addDay()->toDateString(), 'pickup_time' => '10:00',      // only used for Pickup
         ], $overrides);
     }
 
@@ -120,7 +121,8 @@ class CheckoutTest extends TestCase
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['payment_method' => 'GCash']));
 
         $invoice = Invoice::firstOrFail();
-        $this->assertEquals(820.00, (float) $invoice->total_amount);
+        $this->assertEquals(870.00, (float) $invoice->total_amount);      // 820.00 of goods + 50.00 delivery fee (3 items)
+        $this->assertEquals(50.00, (float) $invoice->delivery_fee);
         $this->assertSame('Online', $invoice->channel);
         $this->assertSame('Pending', $invoice->status);
         $this->assertSame($customer->customer_id, (int) $invoice->customer_id);
@@ -134,7 +136,7 @@ class CheckoutTest extends TestCase
 
         $payment = $invoice->payment;
         $this->assertSame('GCash', $payment->payment_method);
-        $this->assertEquals(820.00, (float) $payment->amount_paid);
+        $this->assertEquals(870.00, (float) $payment->amount_paid);
 
         $this->assertSame(8, (int) $hammer->fresh()->stock_quantity);
         $this->assertSame(4, (int) $drill->fresh()->stock_quantity);
@@ -476,5 +478,176 @@ class CheckoutTest extends TestCase
         $staff = User::create(['email' => 'supervisor-x@example.com', 'password' => 'secret123', 'role' => User::STORE_SUPERVISOR, 'status' => User::STATUS_ACTIVE]);
         $this->actingAs($staff, 'web')->get(route('online-orders.show', $invoice))->assertOk()
             ->assertSee('Delivery')->assertSee('Deliver to: Session Road, Baguio');
+    }
+
+    // Defense revisions: delivery fee, pickup schedule, payment methods, VAT, confirmation and the empty-cart badge.
+
+    public function test_delivery_fee_follows_the_number_of_items(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product('Nails', 100, 10), 6);          // 6 items: second tier
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details())->assertSessionHasNoErrors();
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertEquals(100.00, (float) $invoice->delivery_fee);
+        $this->assertEquals(160.00, (float) $invoice->total_amount);            // 60.00 of goods + 100.00 fee
+        $this->assertEquals(160.00, (float) $invoice->payment->amount_paid);
+    }
+
+    public function test_delivery_fee_follows_the_package_weight_when_it_is_higher(): void
+    {
+        $customer = $this->customer();
+        $cement = $this->product('Cement', 100, 250);
+        $cement->update(['weight_kg' => 5]);
+        $this->inCart($customer, $cement, 3);                                   // 3 items (50) but 15 kg (200)
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details())->assertSessionHasNoErrors();
+
+        $this->assertEquals(200.00, (float) Invoice::firstOrFail()->delivery_fee);
+    }
+
+    public function test_pickup_orders_have_no_delivery_fee(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product('Claw Hammer', 10, 350), 2);
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup']))->assertSessionHasNoErrors();
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertEquals(0.00, (float) $invoice->delivery_fee);
+        $this->assertEquals(700.00, (float) $invoice->total_amount);
+    }
+
+    public function test_pickup_needs_a_day_and_time_and_saves_them(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product(), 1);
+        $this->actingAs($customer, 'customer');
+
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => '', 'pickup_time' => '']))
+            ->assertSessionHasErrors(['pickup_date', 'pickup_time']);
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_time' => '23:00']))
+            ->assertSessionHasErrors('pickup_time');
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => today()->subDay()->toDateString()]))
+            ->assertSessionHasErrors('pickup_date');
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => today()->addDays(30)->toDateString()]))
+            ->assertSessionHasErrors('pickup_date');
+        $this->assertDatabaseCount('invoices', 0);
+
+        $day = today()->addDays(2);
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => $day->toDateString(), 'pickup_time' => '14:00']))
+            ->assertSessionHasNoErrors();
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertSame($day->setTime(14, 0)->toDateTimeString(), $invoice->pickup_at->toDateTimeString());
+        $this->get(route('customer.orders.show', $invoice))->assertSee('Pickup Schedule')->assertSee($day->format('M d, Y').' at 2:00 PM');
+    }
+
+    public function test_same_day_pickup_needs_notice(): void
+    {
+        $this->travelTo(now()->setTime(9, 0));
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product(), 1);
+        $this->actingAs($customer, 'customer');
+
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => today()->toDateString(), 'pickup_time' => '10:00']))
+            ->assertSessionHasErrors('pickup_time');
+        $this->assertDatabaseCount('invoices', 0);
+
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'pickup_date' => today()->toDateString(), 'pickup_time' => '12:00']))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    public function test_delivery_orders_have_no_pickup_time(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product(), 1);
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details())->assertSessionHasNoErrors();
+
+        $this->assertNull(Invoice::firstOrFail()->pickup_at);
+    }
+
+    public function test_checkout_offers_card_and_online_banking_and_the_pickup_schedule(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product(), 1);
+
+        $this->actingAs($customer, 'customer')->get(route('customer.checkout.show'))->assertOk()
+            ->assertSee('Credit/Debit Card')->assertSee('Online Banking')
+            ->assertSee('name="pickup_date"', false)->assertSee('name="pickup_time"', false)
+            ->assertSee('Delivery fee')->assertSee('id="confirm-order"', false);
+    }
+
+    public function test_card_and_online_banking_orders_are_accepted_and_staff_record_the_reference(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product('Claw Hammer', 10, 350), 1);
+        $this->inCart($customer, $this->product('Drill', 10, 120), 1);
+        $this->actingAs($customer, 'customer');
+
+        $this->post(route('customer.checkout.store'), $this->details(['payment_method' => 'Credit/Debit Card']))->assertSessionHasNoErrors();
+        $this->post(route('customer.checkout.store'), $this->details(['payment_method' => 'Bitcoin']))->assertSessionHasErrors('payment_method');
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertSame('Credit/Debit Card', $invoice->payment->payment_method);
+
+        $staff = User::create(['email' => 'supervisor-pay@example.com', 'password' => 'secret123', 'role' => User::STORE_SUPERVISOR, 'status' => User::STATUS_ACTIVE]);
+        $this->actingAs($staff, 'web')->get(route('online-orders.show', $invoice))->assertOk()->assertSee('Transaction reference no.');
+        $this->actingAs($staff, 'web')->patch(route('online-orders.complete', $invoice), [])->assertSessionHasErrors('reference_no');
+        $this->actingAs($staff, 'web')->patch(route('online-orders.complete', $invoice), ['reference_no' => 'AB-12'])->assertSessionHasErrors('reference_no');
+        $this->actingAs($staff, 'web')->patch(route('online-orders.complete', $invoice), ['reference_no' => 'TXN-20261203-01'])->assertSessionHasNoErrors();
+
+        $this->assertSame('TXN-20261203-01', $invoice->fresh()->payment->reference_no);
+        $this->assertSame('Completed', $invoice->fresh()->status);
+    }
+
+    public function test_the_receipt_shows_the_vat_included_in_the_total(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product('Generator', 10, 1120), 1);
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup']));
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertEquals(120.00, $invoice->vatAmount());          // 1,120.00 x 12 / 112
+        $this->assertEquals(1000.00, $invoice->vatableSales());
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.show', $invoice))
+            ->assertOk()->assertSee('Vatable Sales')->assertSee('₱1,000.00')->assertSee('VAT (12%) included in total')->assertSee('₱120.00');
+    }
+
+    public function test_the_receipt_lists_the_delivery_fee_separately(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product('Claw Hammer', 10, 350), 1);
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details());
+
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.show', Invoice::firstOrFail()))
+            ->assertOk()->assertSee('Items Subtotal')->assertSee('Delivery Fee')->assertSee('₱400.00');
+    }
+
+    public function test_a_pop_up_confirms_the_order_once_right_after_checkout(): void
+    {
+        $customer = $this->customer();
+        $this->inCart($customer, $this->product(), 1);
+        $this->actingAs($customer, 'customer');
+
+        $this->post(route('customer.checkout.store'), $this->details())->assertSessionHas('order_placed');
+        $invoice = Invoice::firstOrFail();
+
+        $this->get(route('customer.orders.confirmation', $invoice))->assertOk()->assertSee('id="order-placed"', false)->assertSee('Order placed!');
+        $this->get(route('customer.orders.confirmation', $invoice))->assertOk()->assertDontSee('id="order-placed"', false);
+    }
+
+    public function test_the_cart_count_is_hidden_while_the_cart_is_empty(): void
+    {
+        $customer = $this->customer();
+
+        $this->actingAs($customer, 'customer')->get(route('catalog.index'))->assertOk()->assertSee('id="cart-count" hidden', false);
+
+        $this->inCart($customer, $this->product(), 2);
+        $this->actingAs($customer, 'customer')->get(route('catalog.index'))->assertOk()->assertDontSee('id="cart-count" hidden', false);
     }
 }

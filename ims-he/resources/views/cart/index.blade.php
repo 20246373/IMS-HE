@@ -144,8 +144,7 @@
     error.hidden = true;
     row.querySelector('.line-subtotal').textContent = peso(r.data.subtotal);
     showTotal(r.data.total);
-    var count = document.getElementById('cart-count');
-    if (count) count.textContent = r.data.count;
+    window.setCartCount(r.data.count);
    }).catch(function (e) { reject(form, e.message); });
   }
 
