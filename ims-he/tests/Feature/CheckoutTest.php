@@ -368,14 +368,15 @@ class CheckoutTest extends TestCase
     public function test_only_the_missing_details_are_required_and_saved(): void
     {
         $customer = $this->customer();
-        $customer->update(['first_name' => 'Maria', 'last_name' => 'Santos']);     // contact + address still missing
+        $customer->update(['first_name' => 'Maria', 'last_name' => 'Santos']);     // contact + delivery address still missing
         $this->inCart($customer, $this->product(), 1);
 
         $this->actingAs($customer, 'customer')->get(route('customer.checkout.show'))
-            ->assertDontSee('name="first_name"', false)->assertSee('name="contact_number"', false)->assertSee('name="address"', false);
+            ->assertDontSee('name="first_name"', false)->assertSee('name="contact_number"', false)
+            ->assertSee('name="address_id"', false)->assertSee('name="new_address"', false);
 
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash'])
-            ->assertSessionHasErrors(['contact_number', 'address'])->assertSessionDoesntHaveErrors('first_name');
+            ->assertSessionHasErrors(['contact_number', 'new_address'])->assertSessionDoesntHaveErrors('first_name');
         $this->assertDatabaseCount('invoices', 0);
 
         // A name sent for a field that is already saved is ignored.
