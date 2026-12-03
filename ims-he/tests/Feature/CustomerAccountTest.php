@@ -6,7 +6,6 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 // The Administrator manages customers' storefront logins on the Customer Accounts page.
@@ -50,10 +49,11 @@ class CustomerAccountTest extends TestCase
             ->assertDontSee('pedro@example.com');
     }
 
-    public function test_administrator_edits_verifies_and_resets_the_password(): void
+    public function test_administrator_edits_and_verifies_customer_account_without_password_controls(): void
     {
         $administrator = $this->staff(User::ADMINISTRATOR);
         $customer = $this->customer();
+        $originalPassword = $customer->password;
 
         $this->actingAs($administrator)->put(route('customer-accounts.update', $customer), [
             'email' => 'New@Example.com', 'first_name' => 'Mara', 'last_name' => 'Cruz',
@@ -68,12 +68,13 @@ class CustomerAccountTest extends TestCase
         $this->actingAs($administrator)->post(route('customer-accounts.verify', $customer))->assertSessionHas('status');
         $this->assertTrue($customer->fresh()->hasVerifiedEmail());
 
-        $this->actingAs($administrator)->post(route('customer-accounts.password', $customer), [
+        $this->actingAs($administrator)->get(route('customer-accounts.edit', $customer))
+            ->assertOk()->assertDontSee('Reset password');
+        $this->actingAs($administrator)->post("/customer-accounts/{$customer->customer_id}/password", [
             'password' => 'newpass123', 'password_confirmation' => 'newpass123',
-        ])->assertSessionHasNoErrors();
-        $this->assertTrue(Hash::check('newpass123', $customer->fresh()->password));
+        ])->assertNotFound();
 
-        $this->assertDatabaseHas('audit_logs', ['action' => 'Password Reset', 'table_name' => 'customers', 'record_id' => $customer->customer_id]);
+        $this->assertSame($originalPassword, $customer->fresh()->password);
     }
 
     public function test_deleting_an_account_keeps_past_orders(): void

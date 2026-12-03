@@ -18,7 +18,7 @@ class RoleMiddleware
         $user = $request->user();
 
         if (! $user) {
-            return redirect()->route('login');
+            return redirect()->route('staff.login');
         }
 
         if ($user->status !== User::STATUS_ACTIVE) {
@@ -26,7 +26,7 @@ class RoleMiddleware
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['login' => 'Your account is locked. Contact the administrator.']);
+            return redirect()->route('staff.login')->withErrors(['login' => 'Your account is locked. Contact the administrator.']);
         }
 
         // Self-registered employees have no role yet: send them to the waiting page instead of a 403.

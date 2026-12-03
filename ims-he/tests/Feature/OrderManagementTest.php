@@ -7,6 +7,8 @@ use App\Models\Customer;
 use App\Models\InventoryTransaction;
 use App\Models\Invoice;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\CartService;
 use App\Services\CheckoutService;
@@ -73,7 +75,7 @@ class OrderManagementTest extends TestCase
 
     public function test_guests_and_customers_cannot_reach_it(): void
     {
-        $this->get(route('online-orders.index'))->assertRedirect(route('login', ['as' => 'employee']));
+        $this->get(route('online-orders.index'))->assertRedirect(route('staff.login'));
     }
 
     public function test_list_shows_online_orders_filtered_by_status_and_hides_in_store_sales(): void
@@ -116,7 +118,7 @@ class OrderManagementTest extends TestCase
         $drill = $this->product('Drill', 5, 1200);
         $order = $this->onlineOrder([[$hammer, 3], [$drill, 1]]);
         $this->assertSame(7, (int) $hammer->fresh()->stock_quantity);
-        $president = $this->staff(User::PRESIDENT);
+        $president = $this->staff(User::STORE_SUPERVISOR);
 
         $this->actingAs($president)->patch(route('online-orders.cancel', $order))->assertSessionHasNoErrors();
 
@@ -134,6 +136,36 @@ class OrderManagementTest extends TestCase
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $president->user_id, 'action' => 'Cancelled', 'table_name' => 'invoices', 'record_id' => $order->invoice_id,
         ]);
+    }
+
+    public function test_president_can_view_pending_orders_but_cannot_manage_them_or_record_deliveries(): void
+    {
+        $product = $this->product('Claw Hammer', 10, 350);
+        $order = $this->onlineOrder([[$product, 2]]);
+        $supplier = Supplier::create(['supplier_name' => 'Supply Co', 'contact_number' => '09170000000', 'address' => 'Baguio City']);
+        $purchaseOrder = PurchaseOrder::create([
+            'supplier_id' => $supplier->supplier_id,
+            'order_date' => today(),
+            'status' => 'Pending',
+        ]);
+        $president = $this->staff(User::PRESIDENT);
+
+        $this->actingAs($president)->get(route('online-orders.show', $order))->assertOk()
+            ->assertSee('This order is pending')
+            ->assertDontSee('Mark as Completed')
+            ->assertDontSee('Cancel order');
+        $this->actingAs($president)->patch(route('online-orders.cancel', $order))->assertForbidden();
+        $this->assertSame('Pending', $order->fresh()->status);
+        $this->assertSame(8, (int) $product->fresh()->stock_quantity);
+
+        $this->actingAs($president)->get(route('purchase-orders.index'))->assertOk()
+            ->assertDontSee(route('purchase-orders.create'), false)
+            ->assertDontSee('+ New purchase order');
+        $this->actingAs($president)->get(route('purchase-orders.create'))->assertForbidden();
+        $this->actingAs($president)->get(route('purchase-orders.show', $purchaseOrder))->assertOk()
+            ->assertDontSee('Record delivery')
+            ->assertDontSee('Cancel purchase order');
+        $this->actingAs($president)->get(route('deliveries.create'))->assertForbidden();
     }
 
     public function test_only_pending_orders_can_change(): void

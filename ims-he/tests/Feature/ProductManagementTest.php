@@ -11,6 +11,7 @@ use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -320,7 +321,7 @@ class ProductManagementTest extends TestCase
 
     public function test_only_clerk_and_supervisor_can_manage_products(): void
     {
-        $this->get(route('products.index'))->assertRedirect(route('login', ['as' => 'employee']));
+        $this->get(route('products.index'))->assertRedirect(route('staff.login'));
 
         foreach ([User::EMPLOYEE, User::FINANCE_MANAGER] as $role) {
             $this->actingAs($this->staff($role))->get(route('products.index'))->assertForbidden();
@@ -339,18 +340,43 @@ class ProductManagementTest extends TestCase
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))->get(route('suppliers.index'))->assertOk();
         $this->actingAs($this->staff(User::PRESIDENT))->get(route('suppliers.index'))->assertOk();
 
-        // delete is President only
+        // The President can view supplier records but is read-only, even with delete permission.
         $this->actingAs($this->staff(User::STORE_SUPERVISOR, 'supervisor-delete'))->delete(route('suppliers.destroy', $supplier))->assertForbidden();
-        $this->actingAs($this->staff(User::PRESIDENT, 'president-delete'))->delete(route('suppliers.destroy', $supplier))->assertRedirect(route('suppliers.index'));
-        $this->assertDatabaseCount('suppliers', 0);
+        $this->actingAs($this->staff(User::PRESIDENT, 'president-delete'))->delete(route('suppliers.destroy', $supplier))->assertForbidden();
+        $this->assertDatabaseCount('suppliers', 1);
     }
 
     public function test_supplier_with_purchase_orders_cannot_be_deleted(): void
     {
         $supplier = Supplier::create(['supplier_name' => 'Sample Supply', 'contact_number' => '09170000000', 'address' => 'Baguio City']);
         PurchaseOrder::create(['supplier_id' => $supplier->supplier_id, 'order_date' => today(), 'status' => 'Pending']);
+        $role = Role::where('role_name', User::STORE_SUPERVISOR)->firstOrFail();
+        $role->syncPermissions([...$role->permissions(), 'suppliers.delete']);
 
-        $this->actingAs($this->staff(User::PRESIDENT))->delete(route('suppliers.destroy', $supplier))
+        $this->actingAs($this->staff(User::STORE_SUPERVISOR))->delete(route('suppliers.destroy', $supplier))
             ->assertSessionHasErrors(['supplier' => 'Cannot delete — this supplier is linked to existing purchase orders.']);
+    }
+
+    public function test_president_can_view_inventory_and_supplier_lists_without_management_actions(): void
+    {
+        $supplier = Supplier::create(['supplier_name' => 'Sample Supply', 'contact_number' => '09170000000', 'address' => 'Baguio City']);
+        $president = $this->staff(User::PRESIDENT, 'president-inventory-readonly');
+
+        $product = $this->product('Hammer', 4, 100);
+        $this->actingAs($president)->get(route('products.index'))->assertOk()
+            ->assertDontSee(route('products.create'), false)
+            ->assertDontSee(route('products.edit', $product), false)
+            ->assertDontSee('value="DELETE"', false);
+
+        $this->actingAs($president)->get(route('categories.index'))->assertOk()
+            ->assertDontSee('action="' . route('categories.store') . '"', false)
+            ->assertDontSee('value="PUT"', false)
+            ->assertDontSee('value="DELETE"', false);
+
+        $this->actingAs($president)->get(route('suppliers.index'))->assertOk()
+            ->assertSee($supplier->supplier_name)
+            ->assertDontSee('action="' . route('suppliers.store') . '"', false)
+            ->assertDontSee('value="PUT"', false)
+            ->assertDontSee('value="DELETE"', false);
     }
 }

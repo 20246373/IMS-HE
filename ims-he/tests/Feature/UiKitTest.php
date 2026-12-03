@@ -18,11 +18,11 @@ class UiKitTest extends TestCase
 
     public function test_layout_renders_validation_errors_in_an_error_alert(): void
     {
-        $this->from(route('login'))
-            ->post(route('login'), ['login' => '', 'password' => ''])
-            ->assertRedirect(route('login'));
+        $this->from(route('customer.login'))
+            ->post(route('customer.login.submit'), ['login' => '', 'password' => ''])
+            ->assertRedirect(route('customer.login'));
 
-        $this->get(route('login'))
+        $this->get(route('customer.login'))
             ->assertOk()
             ->assertSee('alert-error')
             ->assertSee('role="alert"', false)
@@ -41,8 +41,8 @@ class UiKitTest extends TestCase
 
     public function test_required_fields_are_marked_with_an_asterisk_without_a_legend_when_all_are_required(): void
     {
-        // Log in: both fields required, so they carry the asterisk and no "* Required" legend is needed.
-        $this->get(route('login', ['as' => 'customer']))->assertOk()
+        // All sign-in fields are required, so they carry the asterisk and need no legend.
+        $this->get(route('customer.login'))->assertOk()
             ->assertSee('<label for="login" class="required">Email</label>', false)
             ->assertSee('<label for="login-password" class="required">Password</label>', false)
             ->assertDontSee('class="required-note"', false)

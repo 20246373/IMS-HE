@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
-// Customers sign up with only an email and a password, and log in on the shared /login page.
+// Customers sign up with only an email and a password and use the customer login form.
 class CustomerAuthTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,7 +30,7 @@ class CustomerAuthTest extends TestCase
     {
         Mail::fake();
 
-        $this->post(route('customer.register'), $this->signup())->assertRedirect(route('login', ['as' => 'customer']));
+        $this->post(route('customer.register'), $this->signup())->assertRedirect(route('customer.login'));
 
         $customer = Customer::where('email', 'juan@example.com')->firstOrFail();
         $this->assertNull($customer->first_name);
@@ -67,11 +67,26 @@ class CustomerAuthTest extends TestCase
         $this->assertDatabaseCount('customers', 0);
     }
 
+    public function test_customer_login_form_rejects_staff_credentials(): void
+    {
+        $staff = User::create([
+            'email' => 'staff-login@example.com',
+            'password' => 'secret123',
+            'role' => User::EMPLOYEE,
+            'status' => User::STATUS_ACTIVE,
+        ]);
+
+        $this->post(route('customer.login.submit'), ['login' => $staff->email, 'password' => 'secret123'])
+            ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
+        $this->assertGuest('customer');
+        $this->assertGuest('web');
+    }
+
     public function test_unverified_customer_cannot_log_in(): void
     {
         $this->customer();
 
-        $this->post('/login', ['login' => 'juan@example.com', 'password' => 'secret123'])->assertSessionHasErrors('login');
+        $this->post(route('customer.login.submit'), ['login' => 'juan@example.com', 'password' => 'secret123'])->assertSessionHasErrors('login');
         $this->assertGuest('customer');
     }
 
@@ -79,10 +94,10 @@ class CustomerAuthTest extends TestCase
     {
         $this->customer();
 
-        $this->get('/login?as=customer')->assertDontSee('Resend verification email');
+        $this->get(route('customer.login'))->assertDontSee('Resend verification email');
 
-        $this->from('/login?as=customer')->followingRedirects()
-            ->post('/login', ['login' => 'juan@example.com', 'password' => 'secret123'])
+        $this->from(route('customer.login'))->followingRedirects()
+            ->post(route('customer.login.submit'), ['login' => 'juan@example.com', 'password' => 'secret123'])
             ->assertSee('Resend verification email')
             ->assertSee('value="juan@example.com"', false);
     }
@@ -91,11 +106,11 @@ class CustomerAuthTest extends TestCase
     {
         $customer = $this->customer(['email_verified_at' => now()]);
 
-        $this->post('/login', ['login' => 'Juan@Example.com', 'password' => 'secret123'])->assertRedirect(route('home'));
+        $this->post(route('customer.login.submit'), ['login' => 'Juan@Example.com', 'password' => 'secret123'])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($customer, 'customer');
         $this->assertGuest('web');                // a customer login never touches the staff guard
 
-        $this->post('/customer/logout');
+        $this->post('/customer/logout')->assertRedirect(route('customer.login'));
         $this->assertGuest('customer');
     }
 
@@ -103,43 +118,109 @@ class CustomerAuthTest extends TestCase
     {
         $this->customer(['email_verified_at' => now()]);
 
-        $this->post('/login', ['login' => 'juan@example.com', 'password' => 'wrongpass'])
+        $this->post(route('customer.login.submit'), ['login' => 'juan@example.com', 'password' => 'wrongpass'])
             ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
-        $this->post('/login', ['login' => 'nobody@example.com', 'password' => 'secret123'])
+        $this->post(route('customer.login.submit'), ['login' => 'nobody@example.com', 'password' => 'secret123'])
             ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
         $this->assertGuest('customer');
     }
 
-    public function test_login_and_sign_up_first_ask_customer_or_employee(): void
+    public function test_signup_shows_customer_registration_and_staff_application_in_the_footer(): void
     {
-        $this->get('/login')->assertOk()
-            ->assertSee(route('login', ['as' => 'customer']), false)
-            ->assertSee(route('login', ['as' => 'employee']), false)
-            ->assertDontSee('name="password"', false);
+        $this->get('/register')->assertRedirect(route('customer.register'));
 
-        $this->get('/register')->assertOk()
-            ->assertSee(route('customer.register'))
-            ->assertSee(route('staff.register'));
+        $this->get(route('customer.register'))->assertOk()
+            ->assertSee(route('customer.register'), false)
+            ->assertSee('Customer sign up')
+            ->assertSee('name="email"', false)
+            ->assertSee('Apply as staff')
+            ->assertSee(route('staff.register'), false)
+            ->assertDontSee('Employee sign up');
+
     }
 
-    public function test_each_login_form_links_to_its_own_sign_up_and_back_to_the_chooser(): void
+    public function test_customer_and_employee_login_urls_show_the_same_email_login_form(): void
     {
-        $this->get('/login?as=customer')->assertOk()->assertSee('name="password"', false)
-            ->assertSee(route('customer.register'))->assertDontSee(route('staff.register'));
+        $this->get(route('customer.login'))->assertOk()->assertSee('name="password"', false)
+            ->assertSee(route('login.submit'), false)
+            ->assertDontSee('account_type');
 
-        $this->get('/login?as=employee')->assertOk()->assertSee('name="password"', false)
-            ->assertSee(route('staff.register'))->assertDontSee(route('customer.register'));
+        $this->get(route('staff.login'))->assertOk()
+            ->assertSee(route('login.submit'), false)
+            ->assertDontSee('account_type');
     }
 
     public function test_old_login_urls_open_the_matching_form(): void
     {
-        $this->get('/login/customer')->assertRedirect('/login?as=customer');
-        $this->get('/login/staff')->assertRedirect('/login?as=employee');
+        $this->get('/login/customer')->assertRedirect(route('customer.login'));
+        $this->get('/login?as=customer')->assertRedirect(route('customer.login'));
+        $this->get('/login/staff')->assertRedirect(route('staff.login'));
+        $this->get('/login?as=employee')->assertRedirect(route('staff.login'));
     }
 
     public function test_account_page_requires_customer_login(): void
     {
-        $this->get('/account')->assertRedirect(route('login', ['as' => 'customer']));
+        $this->get('/account')->assertRedirect(route('customer.login'));
+    }
+
+    public function test_customer_login_credentials_cannot_authenticate_to_employee_area(): void
+    {
+        $customer = $this->customer(['email_verified_at' => now()]);
+
+        $this->get(route('dashboard'))->assertRedirect(route('staff.login'));
+        $this->post(route('staff.login.submit'), ['login' => $customer->email, 'password' => 'secret123'])
+            ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
+        $this->assertGuest('web');
+
+        $this->actingAs($customer, 'customer')->get(route('dashboard'))->assertRedirect(route('staff.login'));
+        $this->assertGuest('web');
+    }
+
+    public function test_unified_login_detects_the_account_guard_from_the_email(): void
+    {
+        $customer = $this->customer(['email_verified_at' => now()]);
+        $staff = User::create([
+            'email' => 'staff@example.com',
+            'password' => 'secret123',
+            'role' => User::EMPLOYEE,
+            'status' => User::STATUS_ACTIVE,
+        ]);
+
+        $this->post(route('login.submit'), [
+            'login' => $customer->email,
+            'password' => 'secret123',
+        ])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($customer, 'customer');
+        $this->post(route('customer.logout'));
+        $this->post(route('login.submit'), [
+            'login' => $staff->email,
+            'password' => 'secret123',
+        ])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($staff, 'web');
+        $this->assertGuest('customer');
+    }
+
+    public function test_unified_login_rejects_an_ambiguous_duplicate_email(): void
+    {
+        User::create([
+            'email' => 'duplicate@example.com',
+            'password' => 'secret123',
+            'role' => User::EMPLOYEE,
+            'status' => User::STATUS_ACTIVE,
+        ]);
+        $this->customer([
+            'email' => 'duplicate@example.com',
+            'password' => 'secret123',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->post(route('login.submit'), [
+            'login' => 'duplicate@example.com',
+            'password' => 'secret123',
+        ])->assertSessionHasErrors(['login' => 'Invalid email or password.']);
+
+        $this->assertGuest('customer');
+        $this->assertGuest('web');
     }
 
     public function test_customer_can_complete_the_profile_later(): void
@@ -232,7 +313,7 @@ class CustomerAuthTest extends TestCase
         $this->assertGuest('customer');
 
         // Same link again: the email stays verified, but nobody is logged in by it.
-        $this->get($url)->assertRedirect(route('login', ['as' => 'customer']));
+        $this->get($url)->assertRedirect(route('customer.login'));
         $this->assertGuest('customer');
     }
 
@@ -243,15 +324,15 @@ class CustomerAuthTest extends TestCase
 
         // no signature
         $this->get(route('customer.verification.verify', $params))
-            ->assertRedirect(route('login', ['as' => 'customer']))->assertSessionHasErrors('login');
+            ->assertRedirect(route('customer.login'))->assertSessionHasErrors('login');
 
         // valid signature, wrong hash
         $tampered = URL::temporarySignedRoute('customer.verification.verify', now()->addHour(), ['customer' => $customer->customer_id, 'hash' => 'wrong']);
-        $this->get($tampered)->assertRedirect(route('login', ['as' => 'customer']))->assertSessionHasErrors('login');
+        $this->get($tampered)        ->assertRedirect(route('customer.login'))->assertSessionHasErrors('login');
 
         // expired
         $expired = URL::temporarySignedRoute('customer.verification.verify', now()->subMinute(), $params);
-        $this->get($expired)->assertRedirect(route('login', ['as' => 'customer']))->assertSessionHasErrors('login');
+        $this->get($expired)        ->assertRedirect(route('customer.login'))->assertSessionHasErrors('login');
 
         $this->assertNull($customer->fresh()->email_verified_at);
         $this->assertGuest('customer');

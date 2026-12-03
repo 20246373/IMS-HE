@@ -1,7 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Payroll')
 @section('heading', 'Payroll')
-@section('page-actions')<a class="btn" href="{{ route('payrolls.create') }}">Run payroll</a>@endsection
+@section('page-actions')
+ @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  <a class="btn" href="{{ route('payrolls.create') }}">Run payroll</a>
+ @endunless
+@endsection
 @section('content')
 <div class="card">
  <table>

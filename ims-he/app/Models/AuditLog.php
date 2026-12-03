@@ -71,7 +71,7 @@ class AuditLog extends Model
         'Login|customers' => 'Logged in',
         'Logout|customers' => 'Logged out',
         'Registered|customers' => 'Signed up as a customer',
-        'Password Changed|users' => 'Replaced the default password',
+        'Password Changed|users' => 'Changed password',
         'Clocked In|attendance' => 'Clocked in',
         'Clocked Out|attendance' => 'Clocked out',
         'Backed up|database' => 'Backed up the database',

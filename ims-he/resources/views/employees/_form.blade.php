@@ -14,6 +14,13 @@
  <x-field label="PhilHealth number" name="philhealth_no" value="{{ $employee->philhealth_no }}" maxlength="20" />
  <x-field label="Pag-IBIG number" name="pagibig_no" value="{{ $employee->pagibig_no }}" maxlength="20" />
  <x-field label="TIN" name="tin_no" value="{{ $employee->tin_no }}" maxlength="20" />
+ <x-field label="Phone number" name="phone_number" type="tel" value="{{ $employee->phone_number }}" maxlength="13" placeholder="09XXXXXXXXX or +639XXXXXXXXX" autocomplete="tel" />
+ <x-field label="Emergency contact number" name="emergency_contact_number" type="tel" value="{{ $employee->emergency_contact_number }}" maxlength="13" placeholder="09XXXXXXXXX or +639XXXXXXXXX" autocomplete="off" />
+ <div class="field">
+  <label class="required" for="address">Address</label>
+  <textarea id="address" name="address" rows="2" maxlength="255" required>{{ old('address', $employee->address) }}</textarea>
+  @error('address')<div class="field-error">{{ $message }}</div>@enderror
+ </div>
  @if($employee->exists)
   <x-field label="Date hired" name="date_hired" value="{{ \Illuminate\Support\Carbon::parse($employee->date_hired)->format('M d, Y') }}" readonly />
  @else

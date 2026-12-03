@@ -15,7 +15,11 @@
   </tbody>
  </table>
  <p>Paid: {{ money($invoice->payment?->amount_paid) }}<br>Change: {{ money($invoice->payment?->change_amount) }}<br>Method: {{ $invoice->payment?->payment_method }}@if($invoice->payment?->reference_no)<br>GCash ref. no.: {{ $invoice->payment->reference_no }}@endif</p>
- <p class="no-print"><button type="button" onclick="window.print()">Print</button> <a class="btn btn-alt" href="{{ route('sales.create') }}">New sale</a></p>
+ <p class="no-print"><button type="button" onclick="window.print()">Print</button>
+  @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+   <a class="btn btn-alt" href="{{ route('sales.create') }}">New sale</a>
+  @endunless
+ </p>
 </div>
 @push('head')
 <style>

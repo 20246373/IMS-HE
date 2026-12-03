@@ -1,7 +1,10 @@
 @extends('layouts.app')
 @section('title','Employee Accounts')
 @section('heading', 'Employee Accounts')
-@section('page-actions')<a class="btn" href="{{ route('users.create') }}">+ Add account</a>@endsection
+@section('page-actions')
+ <a class="btn" href="{{ route('users.administrators.create') }}">+ Register administrator</a>
+ <a class="btn" href="{{ route('users.create') }}">+ Add account</a>
+@endsection
 @section('content')
 @if($pending->isNotEmpty())
 <div class="card" id="unassigned">

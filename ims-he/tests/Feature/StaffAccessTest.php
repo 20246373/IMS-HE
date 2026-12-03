@@ -79,19 +79,62 @@ class StaffAccessTest extends TestCase
     {
         $clerk = $this->staff(User::PROCUREMENT_CLERK, ['email' => 'clerk1@example.com']);
 
-        $this->post('/login', ['login' => 'CLERK1@example.com', 'password' => 'secret123'])->assertRedirect(route('dashboard'));
+        $this->post(route('staff.login.submit'), ['login' => 'CLERK1@example.com', 'password' => 'secret123'])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($clerk, 'web');
 
         $this->post('/logout');
         $this->assertGuest('web');
 
         // Usernames are gone: only the email logs in.
-        $this->post('/login', ['login' => 'clerk1', 'password' => 'secret123'])->assertSessionHasErrors('login');
+        $this->post(route('staff.login.submit'), ['login' => 'clerk1', 'password' => 'secret123'])->assertSessionHasErrors('login');
         $this->assertGuest('web');
 
         $this->post('/logout');
         $this->staff(User::PENDING, ['email' => 'wait@example.com']);
-        $this->post('/login', ['login' => 'wait@example.com', 'password' => 'secret123'])->assertRedirect(route('staff.pending'));
+        $this->post(route('staff.login.submit'), ['login' => 'wait@example.com', 'password' => 'secret123'])->assertRedirect(route('staff.pending'));
+    }
+
+    public function test_shared_login_page_authenticates_selected_employee_and_applies_role_permissions(): void
+    {
+        $clerk = $this->staff(User::PROCUREMENT_CLERK, ['email' => 'clerk.login@example.com']);
+
+        $this->get(route('staff.login'))->assertOk()
+            ->assertSee('name="login"', false)
+            ->assertDontSee('account_type')
+            ->assertSee(route('login.submit'), false);
+
+        $this->post(route('login.submit'), [
+            'login' => 'clerk.login@example.com',
+            'password' => 'wrong-password',
+        ])
+            ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
+        $this->assertGuest('web');
+
+        $this->post(route('login.submit'), [
+            'login' => 'CLERK.LOGIN@example.com',
+            'password' => 'secret123',
+        ])
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($clerk, 'web');
+        $this->get(route('products.index'))->assertOk();
+        $this->get(route('payrolls.index'))->assertForbidden();
+
+        $this->post(route('logout'))->assertRedirect(route('staff.login'));
+        $this->assertGuest('web');
+    }
+
+    public function test_every_assigned_staff_role_redirects_to_its_role_aware_dashboard(): void
+    {
+        foreach (User::ROLES as $index => $role) {
+            $user = $this->staff($role, ['email' => "role{$index}@example.com"]);
+
+            $this->post(route('staff.login.submit'), ['login' => $user->email, 'password' => 'secret123'])
+                ->assertRedirect(route('dashboard'));
+            $this->assertAuthenticatedAs($user, 'web');
+            $this->get(route('dashboard'))->assertOk();
+            $this->post(route('logout'))->assertRedirect(route('staff.login'));
+            $this->assertGuest('web');
+        }
     }
 
     public function test_account_locks_after_three_wrong_passwords(): void
@@ -99,12 +142,12 @@ class StaffAccessTest extends TestCase
         $user = $this->staff(User::EMPLOYEE, ['email' => 'lock@example.com']);
 
         for ($i = 0; $i < 3; $i++) {
-            $this->post('/login', ['login' => 'lock@example.com', 'password' => 'wrong-password'])->assertSessionHasErrors('login');
+            $this->post(route('staff.login.submit'), ['login' => 'lock@example.com', 'password' => 'wrong-password'])->assertSessionHasErrors('login');
         }
 
         $this->assertSame(User::STATUS_LOCKED, $user->fresh()->status);
 
-        $this->post('/login', ['login' => 'lock@example.com', 'password' => 'secret123'])->assertSessionHasErrors('login');
+        $this->post(route('staff.login.submit'), ['login' => 'lock@example.com', 'password' => 'secret123'])->assertSessionHasErrors('login');
         $this->assertGuest('web');
     }
 
@@ -115,7 +158,7 @@ class StaffAccessTest extends TestCase
 
         $user->update(['status' => User::STATUS_LOCKED]);
 
-        $this->actingAs($user->fresh())->get(route('dashboard'))->assertRedirect(route('login'));
+        $this->actingAs($user->fresh())->get(route('dashboard'))->assertRedirect(route('staff.login'));
     }
 
     public function test_administrator_gives_a_role_and_the_employee_gets_access(): void
@@ -268,7 +311,7 @@ class StaffAccessTest extends TestCase
         $customer = Customer::where('email', 'shopper@example.com')->firstOrFail();
         $customer->markEmailAsVerified();
 
-        $this->post('/login', ['login' => 'shopper@example.com', 'password' => 'secret123']);
+        $this->post(route('customer.login.submit'), ['login' => 'shopper@example.com', 'password' => 'secret123']);
         $this->patch(route('customer.account.update'), ['first_name' => 'Ana', 'last_name' => 'Reyes']);
         $this->post(route('customer.logout'));
 
@@ -286,7 +329,7 @@ class StaffAccessTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        $this->post('/login', ['login' => 'admin@example.com', 'password' => 'password123'])
+        $this->post(route('staff.login.submit'), ['login' => 'admin@example.com', 'password' => 'password123'])
             ->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs(User::where('email', 'admin@example.com')->firstOrFail(), 'web');
 
@@ -466,12 +509,12 @@ class StaffAccessTest extends TestCase
 
         // First login goes to the change-password page, and every other page sends them back to it.
         // A wrong password on the new account explains that it still uses the default password (without saying what it is).
-        $this->post('/login', ['login' => 'nina@example.com', 'password' => 'wrong-guess'])
+        $this->post(route('staff.login.submit'), ['login' => 'nina@example.com', 'password' => 'wrong-guess'])
             ->assertSessionHasErrors(['login' => 'This account is new and still uses its default password. Log in with the default password your administrator gave you, then you must change your password.']);
-        $this->post('/login', ['login' => $administrator->email, 'password' => 'wrong-guess'])
-            ->assertSessionHasErrors(['login' => 'Invalid email or password.']);   // ordinary accounts: the usual message
+        $this->post(route('staff.login.submit'), ['login' => $administrator->email, 'password' => 'wrong-guess'])
+            ->assertSessionHasErrors(['login' => 'Invalid email or password.']);
 
-        $this->post('/login', ['login' => 'nina@example.com', 'password' => $default])->assertRedirect(route('password.change'));
+        $this->post(route('staff.login.submit'), ['login' => 'nina@example.com', 'password' => $default])->assertRedirect(route('password.change'));
         $this->get(route('dashboard'))->assertRedirect(route('password.change'));
         $this->get(route('sales.create'))->assertRedirect(route('password.change'));
         $this->get(route('password.change'))->assertOk()->assertSee('Change your password');
@@ -494,11 +537,14 @@ class StaffAccessTest extends TestCase
     {
         $this->staff(User::EMPLOYEE, ['email' => 'once@example.com']);
 
-        $this->from(route('login', ['as' => 'employee']))
-            ->post('/login', ['login' => 'once@example.com', 'password' => 'wrong-guess']);
-        $page = $this->get(route('login', ['as' => 'employee']))->assertOk();
+        $this->from(route('staff.login'))
+            ->post(route('staff.login.submit'), ['login' => 'once@example.com', 'password' => 'wrong-guess']);
+        $page = $this->get(route('staff.login'))->assertOk();
 
-        $this->assertSame(1, substr_count($page->getContent(), 'Invalid email or password.'));
+        $this->assertSame(1, substr_count(
+            $page->getContent(),
+            'Invalid email or password.',
+        ));
         $page->assertDontSee('class="field-error"', false);
     }
 
@@ -524,5 +570,96 @@ class StaffAccessTest extends TestCase
     {
         $this->actingAs($this->staff(User::PRESIDENT))->get(route('users.create'))->assertForbidden();
         $this->actingAs($this->staff(User::PRESIDENT))->post(route('users.store'), [])->assertForbidden();
+    }
+
+    public function test_administrator_registration_is_restricted_and_assigns_a_fixed_role(): void
+    {
+        $form = route('users.administrators.create');
+        $submit = route('users.administrators.store');
+        $input = [
+            'full_name' => '  Jane   Maria Doe ',
+            'email' => 'JANE.DOE@EXAMPLE.COM',
+            'password' => 'secure-pass-123',
+            'password_confirmation' => 'secure-pass-123',
+            'role' => User::PRESIDENT,
+        ];
+
+        $this->get($form)->assertRedirect(route('staff.login'));
+        $this->post($submit, $input)->assertRedirect(route('staff.login'));
+        $this->assertDatabaseCount('users', 0);
+
+        foreach ([User::PRESIDENT, User::FINANCE_MANAGER, User::EMPLOYEE] as $role) {
+            $this->actingAs($this->staff($role))->get($form)->assertForbidden();
+            $this->actingAs($this->staff($role))->post($submit, $input)->assertForbidden();
+        }
+
+        $administrator = $this->staff(User::ADMINISTRATOR);
+        $this->actingAs($administrator)->get($form)->assertOk()
+            ->assertSee('Full name')
+            ->assertSee('Email')
+            ->assertSee('name="password_confirmation"', false)
+            ->assertDontSee('name="role"', false);
+
+        $this->actingAs($administrator)->post($submit, $input)
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHas('status');
+
+        $newAdministrator = User::where('email', 'jane.doe@example.com')->firstOrFail();
+        $this->assertSame('Jane', $newAdministrator->first_name);
+        $this->assertSame('Maria Doe', $newAdministrator->last_name);
+        $this->assertSame(User::ADMINISTRATOR, $newAdministrator->role);
+        $this->assertSame(User::STATUS_ACTIVE, $newAdministrator->status);
+        $this->assertFalse($newAdministrator->must_change_password);
+        $this->assertTrue(Hash::check('secure-pass-123', $newAdministrator->password));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'Created',
+            'table_name' => 'users',
+            'record_id' => $newAdministrator->user_id,
+        ]);
+
+        $this->post('/logout');
+        $this->post(route('staff.login.submit'), [
+            'login' => 'jane.doe@example.com',
+            'password' => 'secure-pass-123',
+        ])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($newAdministrator, 'web');
+        $this->get(route('users.index'))->assertOk();
+    }
+
+    public function test_administrator_registration_validates_required_fields_and_duplicate_emails(): void
+    {
+        $administrator = $this->staff(User::ADMINISTRATOR);
+        $url = route('users.administrators.store');
+
+        $this->actingAs($administrator)->post($url, [])->assertSessionHasErrors([
+            'full_name', 'email', 'password',
+        ]);
+
+        $this->actingAs($administrator)->post($url, [
+            'full_name' => 'New Administrator',
+            'email' => 'new-admin@example.com',
+            'password' => 'secure-pass-123',
+            'password_confirmation' => 'different-pass-123',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($administrator)->post($url, [
+            'full_name' => 'Existing Staff',
+            'email' => $administrator->email,
+            'password' => 'secure-pass-123',
+            'password_confirmation' => 'secure-pass-123',
+        ])->assertSessionHasErrors('email');
+
+        Customer::create([
+            'email' => 'shopper@example.com',
+            'password' => 'secret123',
+        ]);
+        $this->actingAs($administrator)->post($url, [
+            'full_name' => 'Existing Customer',
+            'email' => 'shopper@example.com',
+            'password' => 'secure-pass-123',
+            'password_confirmation' => 'secure-pass-123',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertDatabaseCount('users', 1);
     }
 }

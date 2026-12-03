@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-// Customer Account Module (SDD 4.1): storefront sign up on the 'customer' guard. Login is shared (AuthController).
+// Customer Account Module (SDD 4.1): storefront sign up and login use the 'customer' guard.
 // Sign up needs only an email and a password; name, phone and address are added later on "My account".
 // UC02: a new account must verify its email (signed link) before it can log in (SDD 5).
 // In local dev MAIL_MAILER=log writes the email to storage/logs/laravel.log and the link is also shown on the login page.
@@ -39,7 +39,7 @@ class CustomerAuthController extends Controller
         $sent = $this->sendVerification($customer);
 
         // UC02 includes UC01: registration finishes by sending the customer to the login page.
-        return redirect()->route('login', ['as' => 'customer'])->with('status', $sent
+        return redirect()->route('customer.login')->with('status', $sent
             ? 'Account created. We sent a verification link to '.$customer->email.'. Verify your email, then log in.'
             : 'Account created, but the verification email could not be sent. Log in to resend it.');
     }
@@ -48,11 +48,11 @@ class CustomerAuthController extends Controller
     {
         // A bad, tampered or expired link gets a clear message and a way to ask for a new one.
         if (! $request->hasValidSignature() || ! hash_equals(sha1($customer->email), $hash)) {
-            return redirect()->route('login', ['as' => 'customer'])->withErrors(['login' => 'This verification link is invalid or has expired. Log in to get a new one.']);
+            return redirect()->route('customer.login')->withErrors(['login' => 'This verification link is invalid or has expired. Log in to get a new one.']);
         }
 
         if ($customer->hasVerifiedEmail()) {
-            return redirect()->route('login', ['as' => 'customer'])->with('status', 'Your email is already verified. Please log in.');
+            return redirect()->route('customer.login')->with('status', 'Your email is already verified. Please log in.');
         }
 
         $customer->markEmailAsVerified();
@@ -108,7 +108,7 @@ class CustomerAuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home');
+        return redirect()->route('customer.login');
     }
 
     public function account(Request $request)

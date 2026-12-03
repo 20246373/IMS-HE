@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +28,48 @@ class RoleManagementTest extends TestCase
         $this->assertFalse($this->staff(User::EMPLOYEE, 'emp@example.com')->hasPermission('inventory.manage'));
         $this->assertTrue($this->staff(User::FINANCE_MANAGER, 'finance.manager@example.com')->hasPermission('payroll.run'));
         $this->assertFalse($this->staff(User::PRESIDENT, 'president@example.com')->hasPermission('payroll.run'));
+    }
+
+    public function test_treasurer_migration_merges_roles_without_changing_accounts_or_permissions(): void
+    {
+        $role = Role::where('role_name', User::FINANCE_MANAGER)->firstOrFail();
+        $existingPermissions = $role->permissions();
+        $role->update(['role_name' => 'Treasurer']);
+
+        $duplicate = Role::create(['role_name' => User::FINANCE_MANAGER]);
+        $duplicate->syncPermissions(['sales.pos']);
+
+        $employee = Employee::create([
+            'first_name' => 'Maria',
+            'last_name' => 'Santos',
+            'position' => 'Treasurer',
+            'daily_rate' => 800,
+            'date_hired' => today(),
+            'status' => 'Active',
+        ]);
+        $treasurer = $this->staff('Treasurer', 'treasurer@example.com');
+        $treasurer->update(['employee_id' => $employee->employee_id]);
+
+        $migration = require database_path('migrations/2026_12_03_000003_rename_treasurer_role_to_finance_manager.php');
+        $migration->up();
+
+        $financeManager = Role::where('role_name', User::FINANCE_MANAGER)->firstOrFail();
+        $this->assertSame(1, Role::where('role_name', User::FINANCE_MANAGER)->count());
+        $this->assertDatabaseMissing('roles', ['role_name' => 'Treasurer']);
+        $this->assertEqualsCanonicalizing(
+            [...$existingPermissions, 'sales.pos'],
+            $financeManager->permissions(),
+        );
+        $this->assertSame(User::FINANCE_MANAGER, $treasurer->fresh()->role);
+        $this->assertSame('treasurer@example.com', $treasurer->fresh()->email);
+        $this->assertSame('Finance Manager', $employee->fresh()->position);
+        $this->assertContains(User::FINANCE_MANAGER, User::roleChoices());
+        $this->assertNotContains('Treasurer', User::roleChoices());
+        $this->assertTrue($treasurer->fresh()->hasPermission('payroll.run'));
+
+        $this->post(route('staff.login.submit'), ['login' => 'treasurer@example.com', 'password' => 'secret123'])
+            ->assertRedirect(route('dashboard'));
+        $this->get(route('payrolls.index'))->assertOk();
     }
 
     public function test_administrator_sees_the_roles_page_and_sidebar_link(): void

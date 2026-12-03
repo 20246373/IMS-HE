@@ -7,7 +7,11 @@
 </style>
 @endpush
 @section('heading', 'Purchase Orders')
-@section('page-actions')<a class="btn" href="{{ route('purchase-orders.create') }}">+ New purchase order</a>@endsection
+@section('page-actions')
+ @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  <a class="btn" href="{{ route('purchase-orders.create') }}">+ New purchase order</a>
+ @endunless
+@endsection
 @section('content')
 <div class="card">
  <table>

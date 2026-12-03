@@ -2,12 +2,14 @@
 @section('title', 'Customer profile')
 @section('heading', 'Customer Profile')
 @section('page-actions')
- <a class="btn" href="{{ route('customers.edit', $customer) }}">Edit profile</a>
- <form method="POST" action="{{ route('customers.destroy', $customer) }}" class="inline"
-       onsubmit="return confirm('Delete this customer account?')">
-  @csrf @method('DELETE')
-  <button type="submit" class="danger">Delete account</button>
- </form>
+ @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  <a class="btn" href="{{ route('customers.edit', $customer) }}">Edit profile</a>
+  <form method="POST" action="{{ route('customers.destroy', $customer) }}" class="inline"
+        onsubmit="return confirm('Delete this customer account?')">
+   @csrf @method('DELETE')
+   <button type="submit" class="danger">Delete account</button>
+  </form>
+ @endunless
 @endsection
 @section('content')
 <div class="card">

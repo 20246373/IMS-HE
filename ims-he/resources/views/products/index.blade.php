@@ -1,7 +1,11 @@
 @extends('layouts.app')
 @section('title','Products')
 @section('heading', 'Products')
-@section('page-actions')<a class="btn" href="{{ route('products.create') }}">+ Add product</a>@endsection
+@section('page-actions')
+ @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  <a class="btn" href="{{ route('products.create') }}">+ Add product</a>
+ @endunless
+@endsection
 @section('content')
 <div class="card">
  <form method="GET" class="report-filter">
@@ -26,8 +30,10 @@
    <td>{{ $p->reorder_level }}</td>
    <td>
     <a class="btn" href="{{ route('products.stock-history', $p) }}">Stock history</a>
-    <a class="btn" href="{{ route('products.edit', $p) }}">Edit</a>
-    <form method="POST" action="{{ route('products.destroy', $p) }}" class="inline" onsubmit="return confirm('Are you sure you want to delete this record? This action cannot be undone.')">@csrf @method('DELETE')<button class="danger">Delete</button></form>
+    @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+     <a class="btn" href="{{ route('products.edit', $p) }}">Edit</a>
+     <form method="POST" action="{{ route('products.destroy', $p) }}" class="inline" onsubmit="return confirm('Are you sure you want to delete this record? This action cannot be undone.')">@csrf @method('DELETE')<button class="danger">Delete</button></form>
+    @endunless
    </td>
   </tr>
   @empty

@@ -2,31 +2,36 @@
 @section('title','Categories')
 @section('heading', 'Categories')
 @section('content')
-<div class="card"><h3>Add category</h3>
- <form method="POST" action="{{ route('categories.store') }}" class="report-filter">@csrf
-  <label class="required">Name <input name="category_name" placeholder="Category name" value="{{ old('_modal') ? '' : old('category_name') }}" maxlength="50" required></label>
-  <button>Add</button>
- </form>
-</div>
+@unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+ <div class="card"><h3>Add category</h3>
+  <form method="POST" action="{{ route('categories.store') }}" class="report-filter">@csrf
+   <label class="required">Name <input name="category_name" placeholder="Category name" value="{{ old('_modal') ? '' : old('category_name') }}" maxlength="50" required></label>
+   <button>Add</button>
+  </form>
+ </div>
+@endunless
 <div class="card">
  <table>
-  <tr><th>Name</th><th>Products</th><th>Actions</th></tr>
+  <tr><th>Name</th><th>Products</th>@unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))<th>Actions</th>@endunless</tr>
   @foreach($categories as $c)
   <tr>
    <td>{{ $c->category_name }}</td><td>{{ $c->products_count }}</td>
+   @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
    <td>
     <div class="actions">
      <button type="button" onclick="document.getElementById('edit-category-{{ $c->category_id }}').showModal()">Edit</button>
      <form method="POST" action="{{ route('categories.destroy', $c) }}" onsubmit="return confirm('Are you sure you want to delete this record? This action cannot be undone.')">@csrf @method('DELETE')<button class="danger">Delete</button></form>
     </div>
    </td>
+   @endunless
   </tr>
   @endforeach
  </table>
 </div>
 
 {{-- Edit pop-ups (one field each). --}}
-@foreach($categories as $c)
+@unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+ @foreach($categories as $c)
  @php($modal = 'edit-category-'.$c->category_id)
  @php($reopened = old('_modal') === $modal)
  <x-modal :id="$modal" title="Edit category">
@@ -43,5 +48,6 @@
    </div>
   </form>
  </x-modal>
-@endforeach
+ @endforeach
+@endunless
 @endsection

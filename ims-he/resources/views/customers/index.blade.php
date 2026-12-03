@@ -20,11 +20,13 @@
      <td>{{ $customer->hasVerifiedEmail() ? 'Verified' : 'Not verified' }}</td>
      <td>
       <a class="btn" href="{{ route('customers.show', $customer) }}">View</a>
-      <form method="POST" action="{{ route('customers.destroy', $customer) }}" class="inline"
-            onsubmit="return confirm('Delete this customer account?')">
-       @csrf @method('DELETE')
-       <button type="submit" class="danger">Delete</button>
-      </form>
+      @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+       <form method="POST" action="{{ route('customers.destroy', $customer) }}" class="inline"
+             onsubmit="return confirm('Delete this customer account?')">
+        @csrf @method('DELETE')
+        <button type="submit" class="danger">Delete</button>
+       </form>
+      @endunless
      </td>
     </tr>
    @empty

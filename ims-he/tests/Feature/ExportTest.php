@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exports\ExportRegistry;
 use App\Models\AuditLog;
 use App\Models\Category;
+use App\Models\Employee;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\User;
@@ -151,6 +152,29 @@ class ExportTest extends TestCase
             ->streamedContent();
 
         $this->assertSame("\xEF\xBB\xBFcategory_id,category_name\n", $csv);
+    }
+
+    public function test_employee_export_includes_contact_details(): void
+    {
+        Employee::create([
+            'first_name' => 'Ana',
+            'last_name' => 'Santos',
+            'position' => 'Clerk',
+            'daily_rate' => 500,
+            'phone_number' => '09171234567',
+            'emergency_contact_number' => '+639181234567',
+            'address' => '12 Mabini Street',
+            'date_hired' => '2025-01-15',
+            'status' => 'Active',
+        ]);
+
+        $csv = $this->actingAs($this->user(User::PRESIDENT))
+            ->get(route('exports.download', 'employees'))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString('phone_number,emergency_contact_number,address', $csv);
+        $this->assertStringContainsString('09171234567,+639181234567,"12 Mabini Street"', $csv);
     }
 
     public function test_administrator_exports_the_audit_log_in_the_export_format(): void

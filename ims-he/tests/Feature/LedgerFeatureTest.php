@@ -163,7 +163,13 @@ class LedgerFeatureTest extends TestCase
         LedgerEntry::create(['entry_date' => '2026-11-11', 'entry_type' => 'Expense', 'amount' => 40, 'description' => 'Cost']);
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))
             ->get(route('ledger.index', ['start_date' => '2026-11-01', 'end_date' => '2026-11-30']))
-            ->assertOk()->assertSee('₱100.00')->assertSee('₱40.00')->assertSee('₱60.00');
+            ->assertOk()
+            ->assertSee('₱100.00')->assertSee('₱40.00')->assertSee('₱60.00')
+            ->assertSee('<td>Sales</td>', false)
+            ->assertSee('<strong>Sales</strong>', false);
+        $this->get(route('ledger.index', ['start_date' => '2026-11-01', 'end_date' => '2026-11-30', 'entry_type' => 'Income']))
+            ->assertOk()
+            ->assertSee('<option value="Income" selected>Sales</option>', false);
         $this->actingAs($this->staff(User::ADMINISTRATOR))->get(route('ledger.index'))->assertForbidden();
         $this->actingAs($this->staff(User::EMPLOYEE))->get('/ledger/create')->assertNotFound();
     }
@@ -174,9 +180,24 @@ class LedgerFeatureTest extends TestCase
         LedgerEntry::create(['entry_date' => '2026-11-10', 'entry_type' => 'Expense', 'amount' => 40, 'description' => 'Cost']);
         $this->actingAs($this->staff(User::PRESIDENT))
             ->get(route('reports.financial', ['start_date' => '2026-11-01', 'end_date' => '2026-11-30']))
-            ->assertOk()->assertSee('₱100.00')->assertSee('₱40.00')->assertSee('₱60.00');
+            ->assertOk()
+            ->assertSee('₱100.00')->assertSee('₱40.00')->assertSee('₱60.00')
+            ->assertSee('<strong>Sales</strong>', false)
+            ->assertSee('<th>Sales</th>', false);
         $this->get(route('reports.financial.download', ['start_date' => '2026-11-01', 'end_date' => '2026-11-30']))
             ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $printableReport = view('reports.pdf.financial', [
+            'report' => [
+                'totalIncome' => 100,
+                'totalExpense' => 40,
+                'totalNet' => 60,
+                'days' => [['date' => '2026-11-10', 'income' => 100, 'expense' => 40, 'net' => 60]],
+            ],
+            'startDate' => '2026-11-01',
+            'endDate' => '2026-11-30',
+        ])->render();
+        $this->assertStringContainsString('<strong>Sales:</strong>', $printableReport);
+        $this->assertStringNotContainsString('Income', $printableReport);
         $this->actingAs($this->staff(User::EMPLOYEE))->get(route('reports.financial'))->assertForbidden();
     }
 

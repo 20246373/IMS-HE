@@ -42,10 +42,30 @@ class EmployeeController extends Controller
         ]);
     }
 
+    public function show(Employee $employee): View
+    {
+        return view('employees.show', ['employee' => $employee->load('user')]);
+    }
+
+    public function myProfile(Request $request): View|RedirectResponse
+    {
+        $employee = $request->user('web')->employee;
+
+        if (! $employee) {
+            return redirect()->route('dashboard')
+                ->with('warning', 'Your account is not linked to an employee record. Contact the administrator.');
+        }
+
+        return view('employees.my-profile', ['employee' => $employee]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $this->normalize($request);
-        $data = $request->validate($this->rules() + $this->emailRules());
+        $data = $request->validate(
+            $this->rules() + $this->contactRules() + $this->emailRules(),
+            $this->contactMessages(),
+        );
 
         $employee = DB::transaction(function () use ($data): Employee {
             $employee = Employee::create(Arr::except($data, ['email']));
@@ -69,7 +89,10 @@ class EmployeeController extends Controller
     public function update(Request $request, Employee $employee): RedirectResponse
     {
         $this->normalize($request);
-        $data = $request->validate($this->editableRules() + $this->emailRules($employee->user));
+        $data = $request->validate(
+            $this->editableRules() + $this->contactRules() + $this->emailRules($employee->user),
+            $this->contactMessages(),
+        );
 
         DB::transaction(function () use ($employee, $data): void {
             $employee->update(Arr::except($data, ['email']));
@@ -92,10 +115,17 @@ class EmployeeController extends Controller
 
     private function normalize(Request $request): void
     {
-        $request->merge([
+        $normalized = [
             'daily_rate' => Money::parse($request->input('daily_rate')),
             'email' => mb_strtolower(trim((string) $request->input('email'))),
-        ]);
+        ];
+
+        foreach (['phone_number', 'emergency_contact_number', 'address'] as $field) {
+            $value = trim((string) $request->input($field, ''));
+            $normalized[$field] = $value === '' ? null : $value;
+        }
+
+        $request->merge($normalized);
     }
 
     /**
@@ -172,6 +202,31 @@ class EmployeeController extends Controller
             'pagibig_no' => ['required', 'string', 'max:20'],
             'tin_no' => ['required', 'string', 'max:20'],
             'status' => ['required', Rule::in(['Active', 'Resigned'])],
+        ];
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function contactRules(): array
+    {
+        return [
+            'phone_number' => ['required', 'string', 'max:13', Rule::regex('/^(?:09[0-9]{9}|\+639[0-9]{9})$/')],
+            'emergency_contact_number' => ['required', 'string', 'max:13', Rule::regex('/^(?:09[0-9]{9}|\+639[0-9]{9})$/')],
+            'address' => ['required', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function contactMessages(): array
+    {
+        $message = 'Enter a Philippine mobile number in 09XXXXXXXXX or +639XXXXXXXXX format.';
+
+        return [
+            'phone_number.regex' => $message,
+            'emergency_contact_number.regex' => $message,
         ];
     }
 }

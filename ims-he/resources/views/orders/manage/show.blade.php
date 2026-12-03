@@ -42,7 +42,7 @@
   <tr class="cart-total-row"><th colspan="3">Total</th><th>{{ money($invoice->total_amount) }}</th></tr>
  </table>
 
- @if($invoice->status === 'Pending')
+ @if($invoice->status === 'Pending' && ! auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
   <form method="POST" action="{{ route('online-orders.complete', $invoice) }}" id="complete-order">@csrf @method('PATCH')
    @if($invoice->payment?->payment_method === 'GCash')
     {{-- Paid by GCash: staff enter the Ref. No. from the customer's GCash receipt when completing the order --}}
@@ -63,6 +63,8 @@
     <button class="danger">Cancel order</button>
    </form>
   </div>
+ @elseif($invoice->status === 'Pending')
+  <p><small>This order is pending. The President can view it but cannot change records.</small></p>
  @else
   <p><small>This order is {{ $invoice->status }} and can no longer be changed.</small></p>
  @endif

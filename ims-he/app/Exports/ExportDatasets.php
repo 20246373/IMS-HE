@@ -89,10 +89,10 @@ class ExportDatasets
                     ->orderBy('ledger_entries.entry_date'), null, 'ledger_entries.entry_date')
                     ->cursor()->map(fn ($row) => [$row->ledger_id, $row->entry_date, $row->entry_type, number_format((float) $row->amount, 2, '.', ''), $row->description, $row->reference_type, $row->reference_id, $row->recorded_by ?: 'System'])),
 
-            self::dataset('employees', 'Employees', 'exports.payroll', [], ['employee_id', 'first_name', 'last_name', 'position', 'daily_rate', 'sss_no', 'philhealth_no', 'pagibig_no', 'tin_no', 'date_hired', 'status', 'account_email'],
+            self::dataset('employees', 'Employees', 'exports.payroll', [], ['employee_id', 'first_name', 'last_name', 'position', 'daily_rate', 'phone_number', 'emergency_contact_number', 'address', 'sss_no', 'philhealth_no', 'pagibig_no', 'tin_no', 'date_hired', 'status', 'account_email'],
                 fn (Request $r) => DB::table('employees')->leftJoin('users', 'users.employee_id', '=', 'employees.employee_id')
-                    ->selectRaw('employees.employee_id, employees.first_name, employees.last_name, employees.position, employees.daily_rate, employees.sss_no, employees.philhealth_no, employees.pagibig_no, employees.tin_no, employees.date_hired, employees.status, users.email as account_email')
-                    ->orderBy('employees.employee_id')->cursor()->map(fn ($row) => [$row->employee_id, $row->first_name, $row->last_name, $row->position, number_format((float) $row->daily_rate, 2, '.', ''), $row->sss_no, $row->philhealth_no, $row->pagibig_no, $row->tin_no, $row->date_hired, $row->status, $row->account_email])),
+                    ->selectRaw('employees.employee_id, employees.first_name, employees.last_name, employees.position, employees.daily_rate, employees.phone_number, employees.emergency_contact_number, employees.address, employees.sss_no, employees.philhealth_no, employees.pagibig_no, employees.tin_no, employees.date_hired, employees.status, users.email as account_email')
+                    ->orderBy('employees.employee_id')->cursor()->map(fn ($row) => [$row->employee_id, $row->first_name, $row->last_name, $row->position, number_format((float) $row->daily_rate, 2, '.', ''), $row->phone_number, $row->emergency_contact_number, $row->address, $row->sss_no, $row->philhealth_no, $row->pagibig_no, $row->tin_no, $row->date_hired, $row->status, $row->account_email])),
 
             self::dataset('attendance', 'Attendance', 'exports.payroll', ['dates'], ['attendance_id', 'work_date', 'employee_name', 'time_in', 'time_out', 'overtime_hours'],
                 fn (Request $r) => self::query($r, DB::table('attendance')

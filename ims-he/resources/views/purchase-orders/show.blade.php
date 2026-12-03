@@ -9,7 +9,7 @@
   <div><dt>Status</dt><dd>@include('orders._status', ['status' => $purchaseOrder->status])</dd></div>
   <div><dt>Total</dt><dd><strong>{{ money($purchaseOrder->items->sum('subtotal')) }}</strong></dd></div>
  </dl>
- @if($purchaseOrder->status === 'Pending')
+ @if($purchaseOrder->status === 'Pending' && ! auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
   <div class="details-actions">
    <a class="btn" href="{{ route('deliveries.create', ['purchase_order_id' => $purchaseOrder->po_id]) }}">Record delivery</a>
    <form method="POST" action="{{ route('purchase-orders.cancel', $purchaseOrder) }}" class="inline" onsubmit="return confirm('Cancel this purchase order?')">
@@ -17,6 +17,8 @@
     <button class="danger">Cancel purchase order</button>
    </form>
   </div>
+ @elseif($purchaseOrder->status === 'Pending')
+  <p><small>This purchase order is pending. The President can view it but cannot change records.</small></p>
  @endif
  <table>
   <tr><th>Product</th><th>Ordered</th><th>Received</th><th>Remaining</th><th>Unit cost</th><th>Subtotal</th></tr>

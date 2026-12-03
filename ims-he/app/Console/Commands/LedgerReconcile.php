@@ -11,7 +11,7 @@ class LedgerReconcile extends Command
 {
     protected $signature = 'ledger:reconcile {date?}';
 
-    protected $description = 'Compare completed invoices with their income ledger entries.';
+    protected $description = 'Compare completed invoices with their sales ledger entries.';
 
     public function handle(): int
     {
@@ -44,7 +44,7 @@ class LedgerReconcile extends Command
         }
 
         $this->line('Completed invoices: '.money($invoiceTotal));
-        $this->line('Income ledger entries: '.money($ledgerTotal));
+        $this->line('Sales ledger entries: '.money($ledgerTotal));
         $this->line($invoiceTotal === $ledgerTotal ? 'Result: Match' : 'Result: Mismatch');
 
         return self::SUCCESS;

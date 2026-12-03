@@ -4,7 +4,7 @@
 @section('page-actions')
    <a class="btn btn-alt" href="{{ route('payrolls.payslips', $payroll) }}">Payslips</a>
    <a class="btn" href="{{ route('payrolls.download', $payroll) }}">Save as PDF</a>
-   @if($payroll->status === 'Draft' && auth()->user()->hasPermission('payroll.run'))
+   @if($payroll->status === 'Draft' && auth()->user()->hasPermission('payroll.run') && ! auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
     <form method="POST" action="{{ route('payrolls.finalize', $payroll) }}" class="inline">@csrf @method('PATCH')<button>Finalize</button></form>
     <form method="POST" action="{{ route('payrolls.destroy', $payroll) }}" class="inline" onsubmit="return confirm('Delete this draft payroll?')">@csrf @method('DELETE')<button class="danger">Delete draft</button></form>
    @endif

@@ -14,7 +14,9 @@
     <td>{{ $record?->time_out ?: '—' }}</td>
     <td>{{ number_format((float) ($record?->overtime_hours ?? 0), 2) }} hours</td>
     <td>
-     @if(!$record)
+     @if(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+      View only
+     @elseif(!$record)
       <form method="POST" action="{{ route('attendance.clock-in') }}" class="inline">@csrf<button>Clock in</button></form>
      @elseif(!$record->time_out)
       <form method="POST" action="{{ route('attendance.clock-out') }}" class="inline">@csrf<button>Clock out</button></form>

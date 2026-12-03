@@ -17,7 +17,7 @@ class LedgerService
         ?int $referenceId = null,
     ): LedgerEntry {
         if (! in_array($type, ['Income', 'Expense'], true)) {
-            throw ValidationException::withMessages(['entry_type' => 'The ledger type must be Income or Expense.']);
+            throw ValidationException::withMessages(['entry_type' => 'The ledger type must be Sales or Expense.']);
         }
 
         $amount = round($amount, 2);

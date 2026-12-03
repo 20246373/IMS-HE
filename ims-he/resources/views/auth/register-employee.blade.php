@@ -2,7 +2,7 @@
 @section('title','Employee sign up')
 @section('content')
 <div class="card auth">
- <a class="auth-back" href="{{ route('register') }}">Change access</a>
+ <a class="auth-back" href="{{ route('customer.register') }}">Customer sign up</a>
  <h2>Employee sign up</h2>
  <form method="POST" action="{{ route('staff.register') }}">@csrf
   <div class="form-grid">
@@ -15,7 +15,7 @@
   <p><button>Sign up</button></p>
  </form>
  <div class="auth-links">
-  <span>Already have an account? <a href="{{ route('login', ['as' => 'employee']) }}">Log in</a></span>
+  <span>Already have an account? <a href="{{ route('staff.login') }}">Employee log in</a></span>
  </div>
 </div>
 @endsection

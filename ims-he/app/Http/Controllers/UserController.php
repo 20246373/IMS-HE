@@ -61,6 +61,55 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('status', 'Account created.');
     }
 
+    public function createAdministrator()
+    {
+        return view('users.create-administrator');
+    }
+
+    public function storeAdministrator(Request $request)
+    {
+        $request->merge([
+            'full_name' => preg_replace('/\s+/', ' ', trim((string) $request->input('full_name'))),
+            'email' => mb_strtolower(trim((string) $request->input('email'))),
+        ]);
+
+        $data = $request->validate([
+            'full_name' => ['required', 'string', 'max:101'],
+            'email' => ['required', 'email', 'max:100', Rule::unique('users', 'email'), Rule::unique('customers', 'email')],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
+        ], [
+            'email.unique' => 'This email is already used by another account.',
+            'password.confirmed' => 'The two passwords do not match.',
+        ]);
+
+        [$firstName, $lastName] = array_pad(explode(' ', $data['full_name'], 2), 2, '');
+        if (mb_strlen($firstName) > 50 || mb_strlen($lastName) > 50) {
+            return back()->withErrors([
+                'full_name' => 'Enter a full name with each name part no longer than 50 characters.',
+            ])->withInput();
+        }
+
+        $user = DB::transaction(function () use ($data, $firstName, $lastName): User {
+            $user = new User([
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'role' => User::ADMINISTRATOR,
+                'status' => User::STATUS_ACTIVE,
+                'must_change_password' => false,
+                'login_attempt_count' => 0,
+            ]);
+            $user->linkMatchingEmployee();
+            $user->save();
+            AuditLog::record('Created', 'users', $user->user_id);
+
+            return $user;
+        });
+
+        return redirect()->route('users.index')->with('status', "Administrator account for {$user->displayName()} created.");
+    }
+
     public function edit(User $user)
     {
         return view('users.edit', [
@@ -160,16 +209,6 @@ class UserController extends Controller
         AuditLog::record('Unlocked', 'users', $user->user_id);
 
         return back()->with('status', "{$user->displayName()} unlocked.");
-    }
-
-    public function resetPassword(Request $request, User $user)
-    {
-        $data = $request->validate(['password' => 'required|string|min:8|confirmed']);
-
-        $user->update(['password' => $data['password'], 'login_attempt_count' => 0]);
-        AuditLog::record('Password Reset', 'users', $user->user_id);
-
-        return back()->with('status', "Password reset for {$user->displayName()}.");
     }
 
     public function destroy(Request $request, User $user)

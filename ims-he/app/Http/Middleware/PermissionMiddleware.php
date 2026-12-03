@@ -19,7 +19,7 @@ class PermissionMiddleware
         $user = $request->user();
 
         if (! $user) {
-            return redirect()->route('login');
+            return redirect()->route('staff.login');
         }
 
         if ($user->status !== User::STATUS_ACTIVE) {
@@ -27,7 +27,7 @@ class PermissionMiddleware
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('login')->withErrors(['login' => 'Your account is locked. Contact the administrator.']);
+            return redirect()->route('staff.login')->withErrors(['login' => 'Your account is locked. Contact the administrator.']);
         }
 
         // An account the Administrator created must replace its default password before anything else.

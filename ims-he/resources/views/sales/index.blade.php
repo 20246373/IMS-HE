@@ -1,7 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Recent sales')
 @section('heading', 'Recent Sales')
-@section('page-actions')<a class="btn" href="{{ route('sales.create') }}">New sale</a>@endsection
+@section('page-actions')
+ @unless(auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  <a class="btn" href="{{ route('sales.create') }}">New sale</a>
+ @endunless
+@endsection
 @section('content')
 <div class="card">
  <table>

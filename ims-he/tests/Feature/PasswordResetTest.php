@@ -57,7 +57,7 @@ class PasswordResetTest extends TestCase
         $url = $this->resetUrl('customer', $customer);
         $this->get($url)->assertOk()->assertSee('Reset password');
         $this->post($url, ['password' => 'new-password', 'password_confirmation' => 'new-password'])
-            ->assertRedirect(route('login'))
+            ->assertRedirect(route('customer.login'))
             ->assertSessionHas('status');
 
         $this->assertTrue(Hash::check('new-password', $customer->fresh()->password));
@@ -78,7 +78,7 @@ class PasswordResetTest extends TestCase
             $this->post($this->resetUrl('web', $user), [
                 'password' => 'new-password',
                 'password_confirmation' => 'new-password',
-            ])->assertRedirect(route('login'));
+            ])->assertRedirect(route('staff.login'));
             $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
             $this->assertSame($status, $user->fresh()->status);
             $this->assertDatabaseHas('audit_logs', [
@@ -87,6 +87,61 @@ class PasswordResetTest extends TestCase
                 'record_id' => $user->user_id,
             ]);
         }
+    }
+
+    public function test_administrator_can_change_only_their_own_password_after_entering_the_current_password(): void
+    {
+        $administrator = $this->user([
+            'email' => 'admin@example.com',
+            'role' => User::ADMINISTRATOR,
+        ]);
+        $otherUser = $this->user(['email' => 'other-staff@example.com']);
+        $administratorPassword = $administrator->password;
+        $otherPassword = $otherUser->password;
+
+        $this->actingAs($administrator)->get(route('account.password.edit'))
+            ->assertOk()
+            ->assertSee('Current password')
+            ->assertSee('Account settings');
+
+        $this->actingAs($administrator)->patch(route('account.password.update'), [
+            'current_password' => 'incorrect',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertSessionHasErrors('current_password');
+        $this->assertSame($administratorPassword, $administrator->fresh()->password);
+
+        $this->actingAs($administrator)->patch(route('account.password.update'), [
+            'current_password' => 'old-password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertTrue(Hash::check('new-password', $administrator->fresh()->password));
+        $this->assertNotSame('new-password', $administrator->fresh()->password);
+        $this->assertSame($otherPassword, $otherUser->fresh()->password);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'Password Changed',
+            'table_name' => 'users',
+            'record_id' => $administrator->user_id,
+            'user_id' => $administrator->user_id,
+        ]);
+    }
+
+    public function test_administrator_cannot_reset_another_staff_members_password(): void
+    {
+        $administrator = $this->user(['email' => 'admin@example.com', 'role' => User::ADMINISTRATOR]);
+        $otherUser = $this->user(['email' => 'other-staff@example.com']);
+        $originalPassword = $otherUser->password;
+
+        $this->actingAs($administrator)->get(route('users.edit', $otherUser))
+            ->assertOk()->assertDontSee('Reset password');
+        $this->actingAs($administrator)->post("/users/{$otherUser->user_id}/password", [
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertNotFound();
+
+        $this->assertSame($originalPassword, $otherUser->fresh()->password);
     }
 
     public function test_unknown_email_gets_the_same_response_and_no_mail(): void

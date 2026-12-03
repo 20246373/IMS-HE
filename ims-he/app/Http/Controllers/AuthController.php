@@ -14,31 +14,81 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Throwable;
 
-// One login for everybody, like an online shop: the email decides whether it is a staff or a customer account.
+// Customer and employee sign-in share one form and keep guard-specific authentication handlers.
 // Employees sign up with email + password too, but get the role "Pending" until the Administrator assigns a real one.
 class AuthController extends Controller
 {
-    private const INVALID = 'Invalid email or password.';
+    private const INVALID_CREDENTIALS = 'Invalid email or password.';
 
     private const NEW_ACCOUNT = 'This account is new and still uses its default password. Log in with the default password your administrator gave you, then you must change your password.';
 
     private const LOCKED = 'Account locked after 3 failed attempts. Contact the administrator.';
 
-    /**
-     * Without ?as= the page asks who is logging in; with ?as=customer or ?as=employee it shows the form.
-     * Both forms post to the same login(), which finds the account by email.
-     */
+    /** The shared sign-in page accepts email and password for either account guard. */
     public function showLogin(Request $request)
     {
-        $as = in_array($request->query('as'), ['customer', 'employee'], true) ? $request->query('as') : null;
+        if ($request->query('as') === 'employee') {
+            return redirect()->route('staff.login');
+        }
 
-        return view('auth.login', ['as' => $as]);
+        if ($request->query('as') === 'customer') {
+            return redirect()->route('customer.login');
+        }
+
+        return view('auth.login');
     }
 
-    /** Asks whether the visitor is signing up as a customer or as an employee. */
+    public function showEmployeeLogin()
+    {
+        return view('auth.login');
+    }
+
+    public function showCustomerLogin()
+    {
+        return view('auth.login');
+    }
+
+    public function loginByEmail(Request $request)
+    {
+        $data = $request->validate([
+            'login' => 'required|string|max:100',
+            'password' => 'required|string',
+        ]);
+
+        $email = mb_strtolower(trim($data['login']));
+        $user = User::where('email', $email)->first();
+        $customer = Customer::where('email', $email)->first();
+
+        if ($user && $customer) {
+            $userPasswordMatches = Hash::check($data['password'], $user->password);
+            $customerPasswordMatches = Hash::check($data['password'], $customer->password);
+
+            if ($userPasswordMatches === $customerPasswordMatches) {
+                return $userPasswordMatches
+                    ? back()->withErrors(['login' => self::INVALID_CREDENTIALS])->onlyInput('login')
+                    : $this->loginEmployee($request);
+            }
+
+            return $userPasswordMatches
+                ? $this->loginEmployee($request)
+                : $this->loginCustomerOnly($request);
+        }
+
+        if ($user) {
+            return $this->loginEmployee($request);
+        }
+
+        if ($customer) {
+            return $this->loginCustomerOnly($request);
+        }
+
+        return back()->withErrors(['login' => self::INVALID_CREDENTIALS])->onlyInput('login');
+    }
+
+    /** Keeps the legacy sign-up URL and sends visitors straight to customer registration. */
     public function chooseRegister()
     {
-        return view('auth.register-choose');
+        return redirect()->route('customer.register');
     }
 
     public function showForgotPassword()
@@ -103,10 +153,12 @@ class AuthController extends Controller
             AuditLog::recordByCustomer('Password Reset', 'customers', $account->customer_id, $account->customer_id);
         }
 
-        return redirect()->route('login')->with('status', 'Your password has been reset. You can now log in.');
+        return redirect()->route($guard === 'web' ? 'staff.login' : 'customer.login')
+            ->with('status', 'Your password has been reset. You can now log in.');
     }
 
-    public function login(Request $request)
+    /** Authenticates staff accounts only; customer records are never considered on this endpoint. */
+    public function loginEmployee(Request $request)
     {
         $data = $request->validate([
             'login' => 'required|string|max:100',
@@ -114,21 +166,34 @@ class AuthController extends Controller
         ]);
 
         $email = mb_strtolower(trim($data['login']));
-
         $user = User::where('email', $email)->first();
-        if ($user) {
-            return $this->loginStaff($request, $user, $data['password']);
+
+        if (! $user) {
+            return back()->withErrors(['login' => self::INVALID_CREDENTIALS])->onlyInput('login');
         }
 
-        $customer = Customer::where('email', $email)->first();
-        if ($customer) {
-            return $this->loginCustomer($request, $customer, $data['password']);
-        }
-
-        return back()->withErrors(['login' => self::INVALID])->onlyInput('login');
+        return $this->loginStaff($request, $user, $data['password'], self::INVALID_CREDENTIALS);
     }
 
-    private function loginStaff(Request $request, User $user, string $password)
+    /** Authenticates customer accounts only; staff credentials cannot be used from the customer form. */
+    public function loginCustomerOnly(Request $request)
+    {
+        $data = $request->validate([
+            'login' => 'required|string|max:100',
+            'password' => 'required|string',
+        ]);
+
+        $email = mb_strtolower(trim($data['login']));
+        $customer = Customer::where('email', $email)->first();
+
+        if (! $customer) {
+            return back()->withErrors(['login' => self::INVALID_CREDENTIALS])->onlyInput('login');
+        }
+
+        return $this->loginCustomer($request, $customer, $data['password'], self::INVALID_CREDENTIALS);
+    }
+
+    private function loginStaff(Request $request, User $user, string $password, string $invalidMessage)
     {
         if ($user->isLocked()) {
             return back()->withErrors(['login' => self::LOCKED])->onlyInput('login');
@@ -146,7 +211,7 @@ class AuthController extends Controller
 
             // A new account still on its default password gets a hint instead of the usual error.
             // (The lockout above still applies; the default-password rule itself is not shown here.)
-            return back()->withErrors(['login' => $user->must_change_password ? self::NEW_ACCOUNT : self::INVALID])->onlyInput('login');
+            return back()->withErrors(['login' => $user->must_change_password ? self::NEW_ACCOUNT : $invalidMessage])->onlyInput('login');
         }
 
         $user->update(['login_attempt_count' => 0, 'last_login' => now()]);
@@ -164,10 +229,10 @@ class AuthController extends Controller
             : redirect()->intended(route('dashboard'));
     }
 
-    private function loginCustomer(Request $request, Customer $customer, string $password)
+    private function loginCustomer(Request $request, Customer $customer, string $password, string $invalidMessage)
     {
         if (! Hash::check($password, $customer->password)) {
-            return back()->withErrors(['login' => self::INVALID])->onlyInput('login');
+            return back()->withErrors(['login' => $invalidMessage])->onlyInput('login');
         }
 
         if (! $customer->hasVerifiedEmail()) {
@@ -251,6 +316,34 @@ class AuthController extends Controller
             ->with('status', 'Your password has been changed.');
     }
 
+    public function showAccountPassword(Request $request)
+    {
+        if ($request->user()->must_change_password) {
+            return redirect()->route('password.change');
+        }
+
+        return view('auth.account-password');
+    }
+
+    public function updateAccountPassword(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->must_change_password) {
+            return redirect()->route('password.change');
+        }
+
+        $data = $request->validate([
+            'current_password' => ['required', 'current_password:web'],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed', 'different:current_password'],
+        ]);
+
+        $user->update(['password' => $data['password']]);
+        AuditLog::record('Password Changed', 'users', $user->user_id);
+
+        return redirect()->route('dashboard')->with('status', 'Your password has been changed.');
+    }
+
     public function pending(Request $request)
     {
         if (! $request->user()->isPending()) {
@@ -268,7 +361,7 @@ class AuthController extends Controller
         $request->session()->invalidate();        // destroys session data (SRS 4.3.b)
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return redirect()->route('staff.login');
     }
 
     private function validResetAccount(Request $request, string $guard, int $id, string $hash)

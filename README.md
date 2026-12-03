@@ -37,12 +37,17 @@ You need PHP 8.3 or newer, [Composer](https://getcomposer.org/), and MySQL. XAMP
 |---|---|
 | Administrator | admin@example.com |
 | President | president@example.com |
-| Treasurer | treasurer@example.com |
+| Finance Manager | finance.manager@example.com |
 | Inventory Clerk | clerk@example.com |
 | Store Supervisor | supervisor@example.com |
 | Employee | employee@example.com |
 | Unassigned (waiting for a role) | newhire@example.com |
 | Customer | customer1@example.com |
+
+Use `/login` to sign in as either a customer or employee with the email and password on that account. The `/employee/login` and `/customer/login` links open the same sign-in page. Account emails are unique across customer and employee records so the system can select the correct account automatically.
+**Create Account** opens the customer registration form directly; employee applicants can use **Apply as staff** in the public footer.
+To register another Administrator, sign in with an existing Administrator account, open **Employee Accounts**, and select **Register administrator**. Administrator registration is restricted to that management area and uses email for employee sign-in; usernames are not supported.
+Employee records require a phone number and emergency contact in `09XXXXXXXXX` or `+639XXXXXXXXX` format, plus an address. Existing records keep nullable values until edited, when the form prompts for completion.
 
 ### Common problems
 

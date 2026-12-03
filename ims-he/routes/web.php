@@ -35,10 +35,20 @@ Route::get('/', [CatalogController::class, 'home'])->name('home');
 Route::get('/shop', [CatalogController::class, 'index'])->name('catalog.index');
 Route::get('/shop/{product}', [CatalogController::class, 'show'])->name('catalog.show');
 
-// One login page for customers and staff. Sign up is email + password only.
+// The shared email form detects and authenticates the matching customer or employee account.
 Route::middleware('guest:web,customer')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/login', [AuthController::class, 'loginByEmail'])
+        ->middleware('throttle:10,1')
+        ->name('login.submit');
+    Route::get('/customer/login', [AuthController::class, 'showCustomerLogin'])->name('customer.login');
+    Route::post('/customer/login', [AuthController::class, 'loginCustomerOnly'])
+        ->middleware('throttle:10,1')
+        ->name('customer.login.submit');
+    Route::get('/employee/login', [AuthController::class, 'showEmployeeLogin'])->name('staff.login');
+    Route::post('/employee/login', [AuthController::class, 'loginEmployee'])
+        ->middleware('throttle:10,1')
+        ->name('staff.login.submit');
     Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.forgot');
     Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:password-reset')->name('password.email');
     Route::get('/reset-password/{guard}/{id}/{hash}', [AuthController::class, 'showResetPassword'])->name('password.reset');
@@ -52,8 +62,8 @@ Route::middleware('guest:web,customer')->group(function () {
     Route::post('/register/employee', [AuthController::class, 'register'])->middleware('throttle:5,1');
 
     // Old login URLs still work (bookmarks, old links).
-    Route::redirect('/login/staff', '/login?as=employee')->name('staff.login');
-    Route::redirect('/login/customer', '/login?as=customer')->name('customer.login');
+    Route::get('/login/staff', fn () => redirect()->route('staff.login'));
+    Route::get('/login/customer', fn () => redirect()->route('customer.login'));
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])
@@ -64,6 +74,8 @@ Route::post('/logout', [AuthController::class, 'logout'])
 Route::middleware('auth:web')->group(function () {
     Route::get('/password/change', [AuthController::class, 'showChangePassword'])->name('password.change');
     Route::post('/password/change', [AuthController::class, 'changePassword'])->name('password.change.update');
+    Route::get('/account/password', [AuthController::class, 'showAccountPassword'])->name('account.password.edit');
+    Route::patch('/account/password', [AuthController::class, 'updateAccountPassword'])->name('account.password.update');
 });
 
 // Waiting page for employees who have no role yet (not behind the role middleware).
@@ -108,8 +120,9 @@ Route::name('customer.')->group(function () {
 
 // Staff area. Each group needs a permission (App\Support\Permissions); the Administrator decides on the Roles page
 // which roles have which permissions. Accounts, roles and the audit log stay Administrator-only.
-Route::middleware(['auth:web', 'permission'])->group(function () {
+Route::middleware(['auth:web', 'president.readonly', 'permission'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/employee/profile', [EmployeeController::class, 'myProfile'])->name('employee.profile');
 
     Route::middleware('permission:suppliers.manage')->group(function () {
         Route::resource('suppliers', SupplierController::class)->only(['index', 'store', 'update']);   // add and edit happen in pop-ups
@@ -162,11 +175,14 @@ Route::middleware(['auth:web', 'permission'])->group(function () {
     });
 
     Route::middleware('role:'.User::ADMINISTRATOR)->group(function () {
+        Route::get('users/administrators/create', [UserController::class, 'createAdministrator'])->name('users.administrators.create');
+        Route::post('users/administrators', [UserController::class, 'storeAdministrator'])
+            ->middleware('throttle:5,1')
+            ->name('users.administrators.store');
         Route::resource('users', UserController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
         Route::post('users/{user}/role', [UserController::class, 'assignRole'])->name('users.role');
         Route::post('users/{user}/lock', [UserController::class, 'lock'])->name('users.lock');
         Route::post('users/{user}/unlock', [UserController::class, 'unlock'])->name('users.unlock');
-        Route::post('users/{user}/password', [UserController::class, 'resetPassword'])->name('users.password');
         Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
 
         // The Administrator's only export: the audit log (CSV, same format as the Export Center).
@@ -178,7 +194,6 @@ Route::middleware(['auth:web', 'permission'])->group(function () {
             ->only(['index', 'edit', 'update', 'destroy'])
             ->parameters(['customer-accounts' => 'customer']);
         Route::post('customer-accounts/{customer}/verify', [CustomerAccountController::class, 'verify'])->name('customer-accounts.verify');
-        Route::post('customer-accounts/{customer}/password', [CustomerAccountController::class, 'resetPassword'])->name('customer-accounts.password');
     });
 
     Route::middleware('permission:reports.inventory')->group(function () {
@@ -206,6 +221,7 @@ Route::middleware(['auth:web', 'permission'])->group(function () {
         Route::get('employees', [EmployeeController::class, 'index'])->name('employees.index');
         Route::get('employees/create', [EmployeeController::class, 'create'])->name('employees.create');
         Route::post('employees', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::get('employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
         Route::get('employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
         Route::put('employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::post('employees/{employee}/resign', [EmployeeController::class, 'resign'])->name('employees.resign');

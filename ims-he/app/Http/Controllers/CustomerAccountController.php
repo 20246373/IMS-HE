@@ -69,16 +69,6 @@ class CustomerAccountController extends Controller
         return back()->with('status', "{$customer->email} can now log in.");
     }
 
-    public function resetPassword(Request $request, Customer $customer): RedirectResponse
-    {
-        $data = $request->validate(['password' => ['required', 'string', 'min:8', 'max:72', 'confirmed']]);
-
-        $customer->update(['password' => $data['password']]);   // hashed by the model cast
-        AuditLog::record('Password Reset', 'customers', $customer->customer_id);
-
-        return back()->with('status', "Password reset for {$customer->email}.");
-    }
-
     /** Past orders are kept (their customer_id becomes empty); the cart is removed with the account. */
     public function destroy(Customer $customer): RedirectResponse
     {

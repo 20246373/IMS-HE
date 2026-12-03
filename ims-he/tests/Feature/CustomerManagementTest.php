@@ -107,12 +107,12 @@ class CustomerManagementTest extends TestCase
             'record_id' => $customer->customer_id,
         ]);
 
-        $this->actingAs($this->staff(User::PRESIDENT))
+        $this->actingAs($this->staff(User::STORE_SUPERVISOR))
             ->put(route('customers.update', $customer), ['email' => 'changed@example.com', 'contact_number' => 'not-digits'])
             ->assertSessionHasErrors('contact_number');
 
         // The email must stay unique across customers and staff.
-        $this->actingAs($this->staff(User::PRESIDENT))
+        $this->actingAs($this->staff(User::STORE_SUPERVISOR))
             ->put(route('customers.update', $customer), ['email' => User::first()->email])
             ->assertSessionHasErrors('email');
     }
@@ -160,6 +160,22 @@ class CustomerManagementTest extends TestCase
                 ->get(route('customers.index'))
                 ->assertForbidden();
         }
+
+        $this->assertModelExists($customer);
+    }
+
+    public function test_president_can_view_customer_profiles_but_cannot_edit_or_delete_them(): void
+    {
+        $customer = $this->customer();
+        $president = $this->staff(User::PRESIDENT);
+
+        $this->actingAs($president)->get(route('customers.show', $customer))->assertOk()
+            ->assertSee($customer->email)
+            ->assertDontSee(route('customers.edit', $customer), false)
+            ->assertDontSee(route('customers.destroy', $customer), false);
+        $this->actingAs($president)->get(route('customers.edit', $customer))->assertForbidden();
+        $this->actingAs($president)->put(route('customers.update', $customer), [])->assertForbidden();
+        $this->actingAs($president)->delete(route('customers.destroy', $customer))->assertForbidden();
 
         $this->assertModelExists($customer);
     }

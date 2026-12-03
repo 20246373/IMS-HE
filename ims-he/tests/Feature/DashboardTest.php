@@ -88,7 +88,7 @@ class DashboardTest extends TestCase
         $this->signInAs(User::PRESIDENT);
 
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Revenue This Month')
+            ->assertSee('Sales This Month')
             ->assertSee('Low-stock products')
             ->assertSee('Pending Purchase Orders')
             ->assertDontSee('Employee accounts');
@@ -99,7 +99,7 @@ class DashboardTest extends TestCase
         $this->signInAs(User::FINANCE_MANAGER);
 
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Revenue This Month')
+            ->assertSee('Sales This Month')
             ->assertDontSee('Employee accounts')
             ->assertDontSee('Low-stock products')
             ->assertDontSee('Pending Purchase Orders');
@@ -112,7 +112,7 @@ class DashboardTest extends TestCase
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('Low-stock products')
             ->assertSee('Pending Purchase Orders')
-            ->assertDontSee('Revenue this month')
+            ->assertDontSee('Sales This Month')
             ->assertDontSee('Employee accounts');
     }
 
@@ -144,7 +144,7 @@ class DashboardTest extends TestCase
         $this->signInAs(User::STORE_SUPERVISOR);
 
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Revenue This Month')
+            ->assertSee('Sales This Month')
             ->assertSee('Low-stock products')
             ->assertSee('Pending Purchase Orders')
             ->assertDontSee('Employee accounts');
@@ -200,7 +200,7 @@ class DashboardTest extends TestCase
 
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('No dashboard modules are assigned')
-            ->assertDontSee('Revenue this month')
+            ->assertDontSee('Sales This Month')
             ->assertDontSee('Low-stock products');
     }
 }

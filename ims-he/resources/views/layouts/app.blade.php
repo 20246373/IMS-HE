@@ -74,7 +74,7 @@
  .err{background:#fdecea;padding:.6rem;border-radius:5px;margin-bottom:1rem;color:#8a1f17}
  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}.low{color:#a33;font-weight:600}
  .inline{display:inline;margin:0}
- /* Login: access chooser + forms, built on .card */
+ /* Sign-in and sign-up cards */
  .auth-top{display:flex;justify-content:space-between;font-size:.9rem;color:#666;margin-bottom:.4rem}
  .auth-top a{color:#1f3a5f;text-decoration:none}
  .auth input{display:block;width:100%;box-sizing:border-box}
@@ -391,7 +391,7 @@
 
         @if($can('sales.pos'))
             <a class="{{ request()->routeIs('sales.*') ? 'nav-link-active' : '' }}"
-               href="{{ route('sales.create') }}">
+               href="{{ route($user->hasRole(\App\Models\User::PRESIDENT) ? 'sales.index' : 'sales.create') }}">
                 Sales (POS)
             </a>
         @endif
@@ -455,10 +455,12 @@
                 Purchase Orders
             </a>
 
-            <a class="{{ request()->routeIs('deliveries.*') ? 'nav-link-active' : '' }}"
-               href="{{ route('deliveries.create') }}">
-                Receive Delivery
-            </a>
+            @unless($user->hasRole(\App\Models\User::PRESIDENT))
+                <a class="{{ request()->routeIs('deliveries.*') ? 'nav-link-active' : '' }}"
+                   href="{{ route('deliveries.create') }}">
+                    Receive Delivery
+                </a>
+            @endunless
             @endif
         @endif
 
@@ -548,6 +550,18 @@
             <strong>{{ $user->displayName() }}</strong>
             <span>{{ $user->role }}</span>
         </div>
+
+        @if($user->employee_id)
+        <a class="{{ request()->routeIs('employee.profile') ? 'nav-link-active' : '' }}"
+           href="{{ route('employee.profile') }}">
+            My profile
+        </a>
+        @endif
+
+        <a class="{{ request()->routeIs('account.password.*') ? 'nav-link-active' : '' }}"
+           href="{{ route('account.password.edit') }}">
+            Account settings
+        </a>
 
         <form method="POST" action="{{ route('logout') }}">
             @csrf
@@ -646,6 +660,9 @@
         <div>
             <h4>Ibay Enterprises</h4>
             <a href="{{ route('home') }}">Home</a>
+            @guest('customer')
+                <a href="{{ route('staff.register') }}">Apply as staff</a>
+            @endguest
             <span class="sf-footer-note">Tools, plumbing, electrical and building supplies.</span>
         </div>
     </div>
@@ -707,7 +724,7 @@
     body: new FormData(form),
     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
    }).then(function (res) {
-    if (res.status === 401) { window.location = @json(route('login', ['as' => 'customer'])); return null; }
+    if (res.status === 401) { window.location = @json(route('customer.login')); return null; }
     return res.json().then(function (data) { return { ok: res.ok, data: data }; });
    }).then(function (r) {
     if (!r) return;

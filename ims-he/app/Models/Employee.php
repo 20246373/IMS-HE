@@ -4,6 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property string|null $phone_number
+ * @property string|null $emergency_contact_number
+ * @property string|null $address
+ */
 class Employee extends Model
 {
     protected $table = 'employees';
