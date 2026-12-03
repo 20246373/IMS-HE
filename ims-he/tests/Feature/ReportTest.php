@@ -187,6 +187,27 @@ class ReportTest extends TestCase
             ->assertSee(route('reports.inventory.download'));
     }
 
+    public function test_inventory_report_values_stock_at_cost_price_when_set(): void
+    {
+        $category = Category::create(['category_name' => 'Asset Tools']);
+        Product::create([
+            'category_id' => $category->category_id,
+            'product_name' => 'Asset Hammer',
+            'unit_price' => 100,
+            'cost_price' => 60,
+            'stock_quantity' => 4,
+            'reorder_level' => 0,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->staff())
+            ->get(route('reports.inventory'))
+            ->assertOk()
+            ->assertSee('Cost price')
+            ->assertSee('240.00')
+            ->assertDontSee('400.00');
+    }
+
     public function test_inventory_report_filters_the_table_and_totals_by_category(): void
     {
         $tools = Category::create(['category_name' => 'Tools']);
@@ -346,7 +367,7 @@ class ReportTest extends TestCase
             'category_id' => $tools->category_id,
         ];
 
-        $this->actingAs($this->staff(User::INVENTORY_CLERK))
+        $this->actingAs($this->staff(User::PROCUREMENT_CLERK))
             ->get(route('reports.procurement', $filters))
             ->assertOk()
             ->assertSee('Procurement report')
@@ -369,7 +390,7 @@ class ReportTest extends TestCase
             );
     }
 
-    public function test_procurement_report_is_restricted_to_president_and_inventory_clerk(): void
+    public function test_procurement_report_is_restricted_to_president_and_procurement_clerk(): void
     {
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))
             ->get(route('reports.procurement'))

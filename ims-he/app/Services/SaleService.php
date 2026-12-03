@@ -96,6 +96,7 @@ class SaleService
             ]);
 
             $this->ledger->recordSale($invoice);
+            $this->ledger->recordCostOfGoodsSold($invoice);
 
             return $invoice->load('items.product', 'payment', 'customer', 'employee');
         });

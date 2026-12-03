@@ -24,20 +24,32 @@ class PayrollController extends Controller
     public function create(): View
     {
         return view('payroll.create', [
-            'startDate' => now()->startOfMonth()->toDateString(),
-            'endDate' => now()->toDateString(),
+            'month' => now()->format('Y-m'),
+            'cutoff' => now()->day > 15 ? 'second' : 'first',
         ]);
     }
 
     public function store(Request $request, PayrollService $payrolls): RedirectResponse
     {
         $data = $request->validate([
-            'start_date' => ['required', 'date_format:Y-m-d'],
-            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'month' => ['required', 'date_format:Y-m'],
+            'cutoff' => ['required', 'in:first,second'],
         ]);
-        $payroll = $payrolls->run(Carbon::parse($data['start_date']), Carbon::parse($data['end_date']), $request->user());
 
-        return redirect()->route('payrolls.show', $payroll)->with('status', 'Draft payroll created.');
+        $month = Carbon::createFromFormat('Y-m', $data['month'])->startOfMonth();
+
+        if ($data['cutoff'] === 'first') {
+            $start = $month->copy();
+            $end = $month->copy()->day(15);
+        } else {
+            $start = $month->copy()->day(16);
+            $end = $month->copy()->endOfMonth();
+        }
+
+        $payroll = $payrolls->run($start, $end, $request->user());
+
+        return redirect()->route('payrolls.show', $payroll)
+            ->with('status', "Draft payroll created for the {$payroll->cutoff_label}.");
     }
 
     public function show(Payroll $payroll): View
@@ -47,11 +59,20 @@ class PayrollController extends Controller
         return view('payroll.show', compact('payroll'));
     }
 
+    public function payslips(Payroll $payroll): View
+    {
+        $payroll->load('payslips.employee');
+
+        return view('payroll.payslips', compact('payroll'));
+    }
+
     public function payslip(Payroll $payroll, Payslip $payslip): View
     {
         if ($payslip->payroll_id !== $payroll->payroll_id) {
             abort(404);
         }
+
+        $payslip->load('employee');
 
         return view('payroll.payslip', compact('payroll', 'payslip'));
     }

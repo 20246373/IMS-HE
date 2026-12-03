@@ -31,7 +31,7 @@ return new class extends Migration
             $t->string('email', 100)->nullable()->unique();      // sign-up identity (username is optional now)
             $t->string('username', 50)->nullable()->unique();
             $t->string('password', 255);
-            $t->string('role', 50);                              // President, Treasurer, Inventory Clerk, Store Supervisor, Employee, or Pending (waiting for the President)
+            $t->string('role', 50);                              // President, Finance Manager, Procurement Clerk, Store Supervisor, Employee, or Pending (waiting for the President)
             $t->string('status', 10)->default('Active');
             $t->unsignedInteger('login_attempt_count')->default(0);
             $t->dateTime('last_login')->nullable();

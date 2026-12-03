@@ -26,7 +26,7 @@ class InventoryManagementTest extends TestCase
         $this->staff = User::create([
             'email' => 'inventory-user@example.com',
             'password' => 'secret123',
-            'role' => User::INVENTORY_CLERK,
+            'role' => User::PROCUREMENT_CLERK,
             'status' => User::STATUS_ACTIVE,
         ]);
         $this->category = Category::create(['category_name' => 'Tools']);

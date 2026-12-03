@@ -91,6 +91,31 @@ class SaleFeatureTest extends TestCase
         ]);
     }
 
+    public function test_sale_records_cost_of_goods_sold_from_the_product_cost(): void
+    {
+        $product = $this->product('COGS Hammer', 100, 10);
+        $product->update(['cost_price' => 60]);
+        $cashier = $this->cashier();
+
+        $this->actingAs($cashier)->post(route('sales.store'), [
+            'items' => [['product_id' => $product->product_id, 'quantity' => 2]],
+            'payment_method' => 'Cash',
+            'amount_paid' => '200',
+        ])->assertRedirect();
+
+        $invoice = Invoice::firstOrFail();
+
+        $this->assertDatabaseHas('ledger_entries', [
+            'entry_type' => 'Income', 'amount' => 200,
+            'reference_type' => 'Invoice', 'reference_id' => $invoice->invoice_id,
+        ]);
+        $this->assertDatabaseHas('ledger_entries', [
+            'entry_type' => 'Expense', 'amount' => 120,
+            'description' => "Cost of goods sold - Invoice #{$invoice->invoice_id}",
+            'reference_type' => 'Invoice', 'reference_id' => $invoice->invoice_id,
+        ]);
+    }
+
     public function test_insufficient_stock_and_too_little_money_save_nothing(): void
     {
         $product = $this->product('Limited Hammer', 100, 1);
@@ -171,7 +196,7 @@ class SaleFeatureTest extends TestCase
         $this->actingAs($supervisor)->get(route('sales.create'))->assertOk();
         $this->actingAs($supervisor)->get(route('sales.index'))->assertOk();
 
-        foreach ([User::PRESIDENT, User::TREASURER, User::ADMINISTRATOR, User::INVENTORY_CLERK] as $role) {
+        foreach ([User::PRESIDENT, User::FINANCE_MANAGER, User::ADMINISTRATOR, User::PROCUREMENT_CLERK] as $role) {
             $this->actingAs($this->cashier($role, false))->get(route('sales.create'))->assertForbidden();
         }
 

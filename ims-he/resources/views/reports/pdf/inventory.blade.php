@@ -22,8 +22,9 @@
   <span><strong>Total stock valuation:</strong> &#8369;{{ number_format((float) $report['totalValuation'], 2) }}</span>
   <span><strong>Low-stock alerts:</strong> {{ number_format($report['lowStockCount']) }}</span>
  </div>
+ <p style="color:#555;font-size:11px">Stock is valued at cost price. Products with no cost price set are valued at their selling price.</p>
  <table>
-  <thead><tr><th>Product</th><th>Category</th><th class="quantity">Stock on hand</th><th class="quantity">Reorder level</th><th class="amount">Unit price</th><th class="amount">Stock value</th><th>Status</th></tr></thead>
+  <thead><tr><th>Product</th><th>Category</th><th class="quantity">Stock on hand</th><th class="quantity">Reorder level</th><th class="amount">Unit price</th><th class="amount">Cost price</th><th class="amount">Stock value</th><th>Status</th></tr></thead>
   <tbody>
    @forelse($report['products'] as $product)
    @php($isLowStock = $product->stock_quantity <= $product->reorder_level)
@@ -33,11 +34,12 @@
     <td class="quantity">{{ number_format($product->stock_quantity) }}</td>
     <td class="quantity">{{ number_format($product->reorder_level) }}</td>
     <td class="amount">&#8369;{{ number_format((float) $product->unit_price, 2) }}</td>
+    <td class="amount">&#8369;{{ number_format((float) $product->cost_price, 2) }}</td>
     <td class="amount">&#8369;{{ number_format((float) $product->stock_value, 2) }}</td>
     <td class="{{ $isLowStock ? 'low' : '' }}">{{ $isLowStock ? 'Low stock' : 'In stock' }}</td>
    </tr>
    @empty
-   <tr><td colspan="7">No products found.</td></tr>
+   <tr><td colspan="8">No products found.</td></tr>
    @endforelse
   </tbody>
  </table>

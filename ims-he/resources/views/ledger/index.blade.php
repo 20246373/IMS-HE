@@ -1,9 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Ledger')
 @section('heading', 'Ledger')
-@section('page-actions')<a class="btn" href="{{ route('ledger.create') }}">New entry</a>@endsection
 @section('content')
 <div class="card">
+ <p class="text-muted">Ledger entries are created automatically when a sale is completed and when payroll is finalized.</p>
  <form method="GET" action="{{ route('ledger.index') }}" class="report-filter">
   <label>From <input type="date" name="start_date" value="{{ $startDate }}" required></label>
   <label>To <input type="date" name="end_date" value="{{ $endDate }}" required></label>

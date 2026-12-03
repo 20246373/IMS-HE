@@ -23,9 +23,9 @@ class RoleManagementTest extends TestCase
 
     public function test_built_in_roles_keep_their_old_access(): void
     {
-        $this->assertTrue($this->staff(User::INVENTORY_CLERK, 'clerk@example.com')->hasPermission('inventory.manage'));
+        $this->assertTrue($this->staff(User::PROCUREMENT_CLERK, 'clerk@example.com')->hasPermission('inventory.manage'));
         $this->assertFalse($this->staff(User::EMPLOYEE, 'emp@example.com')->hasPermission('inventory.manage'));
-        $this->assertTrue($this->staff(User::TREASURER, 'treasurer@example.com')->hasPermission('payroll.run'));
+        $this->assertTrue($this->staff(User::FINANCE_MANAGER, 'finance.manager@example.com')->hasPermission('payroll.run'));
         $this->assertFalse($this->staff(User::PRESIDENT, 'president@example.com')->hasPermission('payroll.run'));
     }
 
@@ -77,8 +77,8 @@ class RoleManagementTest extends TestCase
 
     public function test_editing_a_role_changes_access_and_renaming_moves_its_accounts(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK, 'clerk@example.com');
-        $role = Role::where('role_name', User::INVENTORY_CLERK)->firstOrFail();
+        $clerk = $this->staff(User::PROCUREMENT_CLERK, 'clerk@example.com');
+        $role = Role::where('role_name', User::PROCUREMENT_CLERK)->firstOrFail();
 
         $this->actingAs($this->admin())->put(route('roles.update', $role), [
             'role_name' => 'Stock Keeper',
@@ -115,7 +115,7 @@ class RoleManagementTest extends TestCase
         $this->actingAs($admin)->delete(route('roles.destroy', $system))->assertForbidden();
 
         $this->actingAs($admin)->post(route('roles.store'), ['role_name' => 'Pending'])->assertSessionHasErrors('role_name');
-        $this->actingAs($admin)->post(route('roles.store'), ['role_name' => 'treasurer'])->assertSessionHasErrors('role_name');
+        $this->actingAs($admin)->post(route('roles.store'), ['role_name' => 'finance manager'])->assertSessionHasErrors('role_name');
         $this->actingAs($admin)->post(route('roles.store'), ['role_name' => 'Clerk 2'])->assertSessionHasErrors('role_name');
         $this->actingAs($admin)->post(route('roles.store'), ['role_name' => 'Helper', 'permissions' => ['everything']])->assertSessionHasErrors('permissions.0');
     }

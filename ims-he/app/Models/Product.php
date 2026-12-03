@@ -21,6 +21,7 @@ class Product extends Model
         'brand',
         'description',
         'unit_price',
+        'cost_price',
         'weight_kg',
         'stock_quantity',
         'reorder_level',
@@ -28,7 +29,7 @@ class Product extends Model
         'is_active',
     ];
 
-    protected $casts = ['unit_price' => 'decimal:2', 'is_active' => 'boolean'];
+    protected $casts = ['unit_price' => 'decimal:2', 'cost_price' => 'decimal:2', 'is_active' => 'boolean'];
 
     public function category()
     {

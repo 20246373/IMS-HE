@@ -66,7 +66,10 @@ class UserController extends Controller
         return view('users.edit', [
             'user' => $user,
             'roles' => User::roleChoices(),
-            'statuses' => [User::STATUS_ACTIVE, User::STATUS_LOCKED],
+            // The President's account is protected: the Administrator can never lock it.
+            'statuses' => $user->hasRole(User::PRESIDENT)
+                ? [User::STATUS_ACTIVE]
+                : [User::STATUS_ACTIVE, User::STATUS_LOCKED],
         ]);
     }
 
@@ -91,6 +94,10 @@ class UserController extends Controller
 
         if ($user->is($request->user()) && $data['status'] === User::STATUS_LOCKED) {
             return back()->withErrors(['status' => 'You cannot lock your own account.'])->withInput();
+        }
+
+        if ($user->hasRole(User::PRESIDENT) && $data['status'] === User::STATUS_LOCKED) {
+            return back()->withErrors(['status' => "The President's account cannot be locked."])->withInput();
         }
 
         $user->fill([
@@ -135,6 +142,10 @@ class UserController extends Controller
     {
         if ($user->is($request->user())) {
             return back()->withErrors(['user' => 'You cannot lock your own account.']);
+        }
+
+        if ($user->hasRole(User::PRESIDENT)) {
+            return back()->withErrors(['user' => "The President's account cannot be locked."]);
         }
 
         $user->update(['status' => User::STATUS_LOCKED]);

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\LedgerEntry;
 use App\Services\LedgerService;
-use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,29 +37,6 @@ class LedgerController extends Controller
             'endDate' => $filters['end_date'],
             'type' => $filters['entry_type'] ?? null,
         ]);
-    }
-
-    public function create(): View
-    {
-        return view('ledger.create');
-    }
-
-    public function store(Request $request, LedgerService $ledger): RedirectResponse
-    {
-        $request->merge(['amount' => Money::parse($request->input('amount'))]);
-        $data = $request->validate([
-            'entry_type' => ['required', Rule::in(['Income', 'Expense'])],
-            'amount' => ['required', 'numeric', 'gt:0'],
-            'description' => ['required', 'string', 'max:255'],
-        ]);
-
-        $ledger->record(
-            $data['entry_type'],
-            (float) $data['amount'],
-            $data['description'],
-        );
-
-        return redirect()->route('ledger.index')->with('status', 'Ledger entry recorded.');
     }
 
     public function reverse(LedgerEntry $ledger_entry, LedgerService $ledger): RedirectResponse

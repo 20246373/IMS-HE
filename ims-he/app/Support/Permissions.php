@@ -34,7 +34,7 @@ class Permissions
         ],
         'Finance' => [
             'ledger.view' => 'View the ledger',
-            'ledger.record' => 'Record and reverse ledger entries',
+            'ledger.record' => 'Reverse ledger entries',
         ],
         'Reports' => [
             'reports.sales' => 'Sales report',
@@ -59,11 +59,11 @@ class Permissions
             'employees.manage', 'payroll.view', 'ledger.view', 'reports.sales', 'reports.inventory', 'reports.procurement', 'reports.financial',
             'exports.inventory', 'exports.suppliers', 'exports.sales', 'exports.payroll', 'exports.customers',
         ],
-        User::TREASURER => [
+        User::FINANCE_MANAGER => [
             'attendance.manage', 'employees.manage', 'payroll.view', 'payroll.run', 'ledger.view', 'ledger.record',
             'reports.sales', 'reports.financial', 'exports.sales', 'exports.payroll',
         ],
-        User::INVENTORY_CLERK => [
+        User::PROCUREMENT_CLERK => [
             'inventory.manage', 'suppliers.manage', 'procurement.manage', 'reports.inventory', 'reports.procurement', 'exports.inventory',
         ],
         User::STORE_SUPERVISOR => [

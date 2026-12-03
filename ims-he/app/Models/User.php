@@ -10,9 +10,9 @@ class User extends Authenticatable
 
     public const PRESIDENT = 'President';
 
-    public const TREASURER = 'Treasurer';
+    public const FINANCE_MANAGER = 'Finance Manager';
 
-    public const INVENTORY_CLERK = 'Inventory Clerk';
+    public const PROCUREMENT_CLERK = 'Procurement Clerk';
 
     public const STORE_SUPERVISOR = 'Store Supervisor';
 
@@ -20,7 +20,7 @@ class User extends Authenticatable
 
     public const PENDING = 'Pending';        // self-registered, waiting for the Administrator to assign a role
 
-    public const ROLES = [self::ADMINISTRATOR, self::PRESIDENT, self::TREASURER, self::INVENTORY_CLERK, self::STORE_SUPERVISOR, self::EMPLOYEE];
+    public const ROLES = [self::ADMINISTRATOR, self::PRESIDENT, self::FINANCE_MANAGER, self::PROCUREMENT_CLERK, self::STORE_SUPERVISOR, self::EMPLOYEE];
 
     public const STATUS_ACTIVE = 'Active';
 

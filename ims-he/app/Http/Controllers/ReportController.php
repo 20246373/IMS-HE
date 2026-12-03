@@ -233,17 +233,18 @@ class ReportController extends Controller
                 'products.stock_quantity',
                 'products.reorder_level',
                 'products.unit_price',
+                'products.cost_price',
                 'products.is_active',
                 'categories.category_name',
             ])
-            ->selectRaw('(products.stock_quantity * products.unit_price) as stock_value')
+            ->selectRaw('(products.stock_quantity * CASE WHEN products.cost_price > 0 THEN products.cost_price ELSE products.unit_price END) as stock_value')
             ->orderBy('products.product_name')
             ->get();
 
         $summary = DB::table('products')
             ->when($categoryId !== null, fn ($query) => $query->where('category_id', $categoryId))
             ->selectRaw(
-                'COALESCE(SUM(stock_quantity * unit_price), 0) as total_valuation, '.
+                'COALESCE(SUM(stock_quantity * CASE WHEN cost_price > 0 THEN cost_price ELSE unit_price END), 0) as total_valuation, '.
                 'COALESCE(SUM(CASE WHEN stock_quantity <= reorder_level THEN 1 ELSE 0 END), 0) as low_stock_count'
             )
             ->first();

@@ -30,7 +30,7 @@ class DeliveryHardeningTest extends TestCase
         $this->clerk = User::create([
             'email' => 'delivery-clerk@example.com',
             'password' => 'secret123',
-            'role' => User::INVENTORY_CLERK,
+            'role' => User::PROCUREMENT_CLERK,
             'status' => User::STATUS_ACTIVE,
         ]);
         $this->category = Category::create(['category_name' => 'Hardware']);

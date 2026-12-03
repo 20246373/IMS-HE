@@ -81,10 +81,10 @@ class LedgerFeatureTest extends TestCase
 
         $this->expectException(ValidationException::class);
         app(OrderManagementService::class)->complete($invoice, $staff);
-        $this->assertSame(1, LedgerEntry::where('reference_id', $invoice->invoice_id)->count());
+        $this->assertSame(1, LedgerEntry::where('entry_type', 'Income')->where('reference_id', $invoice->invoice_id)->count());
     }
 
-    public function test_delivery_records_one_expense_for_received_quantities(): void
+    public function test_delivery_adds_stock_without_recording_a_purchase_expense(): void
     {
         $category = Category::create(['category_name' => 'Delivery Tools']);
         $supplier = Supplier::create([
@@ -106,46 +106,54 @@ class LedgerFeatureTest extends TestCase
             'quantity_received' => 0, 'unit_cost' => 17.50, 'subtotal' => 70,
         ]);
 
-        $this->actingAs($this->staff(User::INVENTORY_CLERK))
+        $this->actingAs($this->staff(User::PROCUREMENT_CLERK))
             ->post(route('deliveries.store'), [
                 'purchase_order_id' => $po->po_id,
                 'items' => [['po_item_id' => $item->po_item_id, 'quantity_received' => 3]],
             ])->assertRedirect();
 
-        $this->assertDatabaseHas('ledger_entries', [
-            'entry_type' => 'Expense',
-            'amount' => 52.50,
-            'description' => "Delivery - PO #{$po->po_id}",
+        $this->assertDatabaseHas('inventory_transactions', [
+            'product_id' => $product->product_id,
+            'transaction_type' => 'IN',
+            'quantity' => 3,
             'reference_type' => 'PO',
             'reference_id' => $po->po_id,
         ]);
+        $this->assertSame(3, (int) $product->fresh()->stock_quantity);
+        $this->assertSame('17.50', $product->fresh()->cost_price);
+        $this->assertDatabaseCount('ledger_entries', 0);
     }
 
-    public function test_manual_entries_validate_and_reversals_are_single_use(): void
+    public function test_ledger_entries_are_generated_automatically_and_reversals_are_single_use(): void
     {
-        $treasurer = $this->staff(User::TREASURER);
-        $response = $this->actingAs($treasurer)->post(route('ledger.store'), [
-            'entry_type' => 'Expense', 'amount' => 'invalid', 'description' => '',
-        ]);
-        $response->assertSessionHasErrors(['amount', 'description']);
-        $this->assertDatabaseCount('ledger_entries', 0);
+        $financeManager = $this->staff(User::FINANCE_MANAGER);
 
-        $this->actingAs($treasurer)->post(route('ledger.store'), [
+        // The manual entry form and endpoint are gone; entries come from sales and payroll.
+        $this->actingAs($financeManager)->get('/ledger/create')->assertNotFound();
+        $this->actingAs($financeManager)->post('/ledger', [
             'entry_type' => 'Expense', 'amount' => '₱1,234.50', 'description' => 'Office supplies',
-        ])->assertRedirect(route('ledger.index'));
-        $entry = LedgerEntry::firstOrFail();
+        ])->assertMethodNotAllowed();
 
-        $this->actingAs($treasurer)->post(route('ledger.reverse', $entry))->assertRedirect();
+        $entry = LedgerEntry::create([
+            'entry_date' => today(),
+            'entry_type' => 'Expense',
+            'amount' => 1234.50,
+            'description' => 'Payroll 2026-11-01 to 2026-11-15',
+            'reference_type' => 'Payroll',
+            'reference_id' => 1,
+        ]);
+
+        $this->actingAs($financeManager)->post(route('ledger.reverse', $entry))->assertRedirect();
         $this->assertDatabaseHas('ledger_entries', [
             'entry_type' => 'Income',
             'amount' => 1234.50,
             'description' => "Reversal of ledger #{$entry->ledger_id}",
-            'reference_type' => null,
+            'reference_type' => 'Payroll',
         ]);
-        $this->actingAs($treasurer)->post(route('ledger.reverse', $entry))
+        $this->actingAs($financeManager)->post(route('ledger.reverse', $entry))
             ->assertSessionHasErrors('ledger');
         $reversal = LedgerEntry::where('description', "Reversal of ledger #{$entry->ledger_id}")->firstOrFail();
-        $this->actingAs($treasurer)->post(route('ledger.reverse', $reversal))
+        $this->actingAs($financeManager)->post(route('ledger.reverse', $reversal))
             ->assertSessionHasErrors('ledger');
     }
 
@@ -157,7 +165,7 @@ class LedgerFeatureTest extends TestCase
             ->get(route('ledger.index', ['start_date' => '2026-11-01', 'end_date' => '2026-11-30']))
             ->assertOk()->assertSee('₱100.00')->assertSee('₱40.00')->assertSee('₱60.00');
         $this->actingAs($this->staff(User::ADMINISTRATOR))->get(route('ledger.index'))->assertForbidden();
-        $this->actingAs($this->staff(User::EMPLOYEE))->get(route('ledger.create'))->assertForbidden();
+        $this->actingAs($this->staff(User::EMPLOYEE))->get('/ledger/create')->assertNotFound();
     }
 
     public function test_financial_report_and_pdf_are_filtered_and_role_protected(): void

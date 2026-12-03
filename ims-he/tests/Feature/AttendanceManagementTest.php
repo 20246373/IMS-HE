@@ -93,7 +93,7 @@ class AttendanceManagementTest extends TestCase
     public function test_staff_can_correct_overtime_and_update_or_create_without_duplicates(): void
     {
         $employee = $this->employee();
-        $treasurer = $this->staff(User::TREASURER);
+        $financeManager = $this->staff(User::FINANCE_MANAGER);
         $date = '2026-11-17';
         $payload = [
             'work_date' => $date,
@@ -107,8 +107,8 @@ class AttendanceManagementTest extends TestCase
             ],
         ];
 
-        $this->actingAs($treasurer)->post(route('attendance.day.save'), $payload)->assertRedirect();
-        $this->actingAs($treasurer)->post(route('attendance.day.save'), $payload)->assertRedirect();
+        $this->actingAs($financeManager)->post(route('attendance.day.save'), $payload)->assertRedirect();
+        $this->actingAs($financeManager)->post(route('attendance.day.save'), $payload)->assertRedirect();
 
         $record = Attendance::firstOrFail();
         $this->assertSame(0.25, (float) $record->overtime_hours);
@@ -144,7 +144,7 @@ class AttendanceManagementTest extends TestCase
             ->get(route('attendance.my'))->assertOk();
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))
             ->get(route('attendance.day'))->assertOk();
-        $this->actingAs($this->staff(User::TREASURER))
+        $this->actingAs($this->staff(User::FINANCE_MANAGER))
             ->get(route('attendance.period'))->assertOk();
         $this->actingAs($this->staff(User::ADMINISTRATOR))
             ->get(route('attendance.day'))->assertForbidden();

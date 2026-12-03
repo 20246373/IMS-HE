@@ -101,21 +101,21 @@ class ExportDatasets
                     ->orderBy('attendance.work_date'), null, 'attendance.work_date')
                     ->cursor()->map(fn ($row) => [$row->attendance_id, $row->work_date, trim($row->employee_first_name.' '.$row->employee_last_name), $row->time_in, $row->time_out, number_format((float) $row->overtime_hours, 2, '.', '')])),
 
-            self::dataset('payrolls', 'Payrolls', 'exports.payroll', ['dates'], ['payroll_id', 'period_start', 'period_end', 'status', 'total_gross', 'total_deductions', 'total_net', 'processed_by'],
+            self::dataset('payrolls', 'Payrolls', 'exports.payroll', ['dates'], ['payroll_id', 'period_start', 'period_end', 'status', 'total_gross', 'total_net', 'processed_by'],
                 fn (Request $r) => self::query($r, DB::table('payrolls')
                     ->leftJoin('users', 'users.user_id', '=', 'payrolls.processed_by')
-                    ->selectRaw('payrolls.payroll_id, payrolls.period_start, payrolls.period_end, payrolls.status, payrolls.total_gross, payrolls.total_deductions, payrolls.total_net, users.email as processed_by')
+                    ->selectRaw('payrolls.payroll_id, payrolls.period_start, payrolls.period_end, payrolls.status, payrolls.total_gross, payrolls.total_net, users.email as processed_by')
                     ->orderBy('payrolls.period_start'), null, 'payrolls.period_start')
-                    ->cursor()->map(fn ($row) => [$row->payroll_id, $row->period_start, $row->period_end, $row->status, number_format((float) $row->total_gross, 2, '.', ''), number_format((float) $row->total_deductions, 2, '.', ''), number_format((float) $row->total_net, 2, '.', ''), $row->processed_by])),
+                    ->cursor()->map(fn ($row) => [$row->payroll_id, $row->period_start, $row->period_end, $row->status, number_format((float) $row->total_gross, 2, '.', ''), number_format((float) $row->total_net, 2, '.', ''), $row->processed_by])),
 
-            self::dataset('payslips', 'Payslips', 'exports.payroll', ['dates'], ['payslip_id', 'payroll_id', 'period_start', 'period_end', 'employee_name', 'days_worked', 'overtime_hours', 'gross_pay', 'sss_deduction', 'philhealth_deduction', 'pagibig_deduction', 'tax_deduction', 'other_deductions', 'total_deductions', 'net_pay'],
+            self::dataset('payslips', 'Payslips', 'exports.payroll', ['dates'], ['payslip_id', 'payroll_id', 'period_start', 'period_end', 'employee_name', 'days_worked', 'overtime_hours', 'gross_pay', 'net_pay'],
                 fn (Request $r) => self::query($r, DB::table('payslips')
                     ->join('payrolls', 'payrolls.payroll_id', '=', 'payslips.payroll_id')
                     ->join('employees', 'employees.employee_id', '=', 'payslips.employee_id')
-                    ->select(['payslips.payslip_id', 'payslips.payroll_id', 'payrolls.period_start', 'payrolls.period_end', 'employees.first_name as employee_first_name', 'employees.last_name as employee_last_name', 'payslips.days_worked', 'payslips.overtime_hours', 'payslips.gross_pay', 'payslips.sss_deduction', 'payslips.philhealth_deduction', 'payslips.pagibig_deduction', 'payslips.tax_deduction', 'payslips.other_deductions', 'payslips.total_deductions', 'payslips.net_pay'])
+                    ->select(['payslips.payslip_id', 'payslips.payroll_id', 'payrolls.period_start', 'payrolls.period_end', 'employees.first_name as employee_first_name', 'employees.last_name as employee_last_name', 'payslips.days_worked', 'payslips.overtime_hours', 'payslips.gross_pay', 'payslips.net_pay'])
                     ->orderBy('payrolls.period_start'), null, 'payrolls.period_start')
                     ->cursor()->map(function ($row) {
-                        return [$row->payslip_id, $row->payroll_id, $row->period_start, $row->period_end, trim($row->employee_first_name.' '.$row->employee_last_name), $row->days_worked, $row->overtime_hours, number_format((float) $row->gross_pay, 2, '.', ''), number_format((float) $row->sss_deduction, 2, '.', ''), number_format((float) $row->philhealth_deduction, 2, '.', ''), number_format((float) $row->pagibig_deduction, 2, '.', ''), number_format((float) $row->tax_deduction, 2, '.', ''), number_format((float) $row->other_deductions, 2, '.', ''), number_format((float) $row->total_deductions, 2, '.', ''), number_format((float) $row->net_pay, 2, '.', '')];
+                        return [$row->payslip_id, $row->payroll_id, $row->period_start, $row->period_end, trim($row->employee_first_name.' '.$row->employee_last_name), $row->days_worked, $row->overtime_hours, number_format((float) $row->gross_pay, 2, '.', ''), number_format((float) $row->net_pay, 2, '.', '')];
                     })),
 
             self::dataset('customers', 'Customers', 'exports.customers', [], ['customer_id', 'email', 'first_name', 'last_name', 'contact_number', 'address', 'email_verified_at', 'created_at'],

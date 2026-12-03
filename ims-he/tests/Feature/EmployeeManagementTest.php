@@ -79,7 +79,7 @@ class EmployeeManagementTest extends TestCase
         ]);
         $this->employee(['first_name' => 'Ben', 'last_name' => 'Reyes']);
 
-        $this->actingAs($this->staff(User::TREASURER))
+        $this->actingAs($this->staff(User::FINANCE_MANAGER))
             ->get(route('employees.index', ['q' => 'Ana']))
             ->assertOk()
             ->assertSee('Ana Santos')
@@ -88,12 +88,12 @@ class EmployeeManagementTest extends TestCase
             ->assertDontSee('Ben Reyes');
     }
 
-    public function test_treasurer_can_edit_employee_but_read_only_fields_are_ignored(): void
+    public function test_finance_manager_can_edit_employee_but_read_only_fields_are_ignored(): void
     {
-        $treasurer = $this->staff(User::TREASURER);
+        $financeManager = $this->staff(User::FINANCE_MANAGER);
         $employee = $this->employee();
 
-        $this->actingAs($treasurer)->put(route('employees.update', $employee), [
+        $this->actingAs($financeManager)->put(route('employees.update', $employee), [
             'first_name' => 'Tampered',
             'last_name' => 'Name',
             'date_hired' => '2030-01-01',
@@ -175,7 +175,7 @@ class EmployeeManagementTest extends TestCase
         $this->assertDatabaseCount('employees', 0);
     }
 
-    public function test_only_president_and_treasurer_can_manage_employees(): void
+    public function test_only_president_and_finance_manager_can_manage_employees(): void
     {
         $employee = $this->employee();
 
