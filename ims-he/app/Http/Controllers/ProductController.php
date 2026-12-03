@@ -221,6 +221,7 @@ class ProductController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'unit_price' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
             'reorder_level' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'minimum_age' => ['nullable', 'integer', 'min:1', 'max:65535'],
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,supplier_id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];

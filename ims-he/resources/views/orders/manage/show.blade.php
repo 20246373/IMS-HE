@@ -19,7 +19,7 @@
     <p><strong>{{ trim($invoice->customer->first_name.' '.$invoice->customer->last_name) ?: $invoice->customer->email }}</strong><br>
     {{ $invoice->customer->email }}<br>
     {{ $invoice->customer->contact_number }}
-    @if($invoice->isDelivery())<br>Deliver to: {{ $invoice->customer->address }}@endif</p>
+      @if($invoice->isDelivery())<br>Deliver to: {{ $invoice->delivery_address ?: $invoice->customer->address }}@endif</p>
    @else
     <p>Deleted account</p>
    @endif

@@ -122,11 +122,12 @@ class CustomerAuthController extends Controller
             'first_name' => self::NAME_RULES,
             'last_name' => self::NAME_RULES,
             'contact_number' => ['nullable', 'string', 'regex:/^[0-9]+$/', 'min:7', 'max:14'],
-            'address' => ['nullable', 'string', 'max:100'],
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
         ], [
             'first_name.regex' => 'First name may only contain letters and spaces.',
             'last_name.regex' => 'Last name may only contain letters and spaces.',
             'contact_number.regex' => 'Contact number may only contain digits.',
+            'date_of_birth.before_or_equal' => 'Date of birth cannot be in the future.',
         ]);
 
         $customer = $request->user('customer');

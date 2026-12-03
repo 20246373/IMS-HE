@@ -170,7 +170,7 @@ class CheckoutTest extends TestCase
         $this->inCart($customer, $product, 2);
 
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['address' => '', 'contact_number' => 'abc', 'payment_method' => 'Bitcoin']))
-            ->assertSessionHasErrors(['address', 'contact_number', 'payment_method']);
+            ->assertSessionHasErrors(['new_address', 'contact_number', 'payment_method']);
 
         $this->assertDatabaseCount('invoices', 0);
         $this->assertSame(10, (int) $product->fresh()->stock_quantity);
@@ -196,6 +196,32 @@ class CheckoutTest extends TestCase
         $this->assertDatabaseCount('invoices', 0);
         $this->assertSame(0, (int) $product->fresh()->stock_quantity);
         $this->assertSame(1, $customer->cart->items()->count());
+    }
+
+    public function test_age_restricted_items_require_a_sufficient_age_derived_from_date_of_birth(): void
+    {
+        $customer = $this->customer();
+        $product = $this->product();
+        $product->update(['minimum_age' => 18]);
+        $this->inCart($customer, $product, 1);
+        $this->actingAs($customer, 'customer');
+
+        $this->post(route('customer.checkout.store'), $this->details())
+            ->assertSessionHasErrors('cart');
+        $this->assertStringContainsString('date of birth', strtolower(session('errors')->first('cart')));
+        $this->assertDatabaseCount('invoices', 0);
+
+        $customer->update(['date_of_birth' => today()->subYears(17)]);
+        $this->post(route('customer.checkout.store'), $this->details())
+            ->assertSessionHasErrors('cart');
+        $this->assertStringContainsString('at least 18', session('errors')->first('cart'));
+        $this->assertDatabaseCount('invoices', 0);
+
+        $customer->update(['date_of_birth' => today()->subYears(18)]);
+        $this->assertSame(18, $customer->fresh()->age);
+        $response = $this->post(route('customer.checkout.store'), $this->details());
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertDatabaseCount('invoices', 1);
     }
 
     public function test_a_product_marked_inactive_can_still_be_ordered(): void
@@ -297,7 +323,8 @@ class CheckoutTest extends TestCase
         $this->actingAs($customer, 'customer')->get(route('customer.checkout.show'))->assertOk()
             ->assertDontSee('All fields are required')
             ->assertSee('name="first_name"', false)->assertSee('name="last_name"', false)
-            ->assertSee('name="contact_number"', false)->assertSee('name="address"', false);
+            ->assertSee('name="contact_number"', false)->assertSee('name="address_id"', false)
+            ->assertSee('name="new_address"', false);
     }
 
     public function test_customer_with_a_complete_profile_is_not_asked_again(): void

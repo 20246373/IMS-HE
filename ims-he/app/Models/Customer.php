@@ -17,7 +17,7 @@ class Customer extends Authenticatable
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'email_verified_at' => 'datetime'];
+        return ['password' => 'hashed', 'email_verified_at' => 'datetime', 'date_of_birth' => 'date'];
     }
 
     // No remember_token column in the SDD schema.
@@ -27,6 +27,11 @@ class Customer extends Authenticatable
     public function getDisplayNameAttribute(): string
     {
         return $this->first_name ?: Str::before((string) $this->email, '@');
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->date_of_birth?->age;
     }
 
     public function hasVerifiedEmail(): bool { return $this->email_verified_at !== null; }
@@ -44,4 +49,6 @@ class Customer extends Authenticatable
 
     public function cart() { return $this->hasOne(Cart::class, 'customer_id', 'customer_id'); }
     public function invoices() { return $this->hasMany(Invoice::class, 'customer_id', 'customer_id'); }
+    public function addresses() { return $this->hasMany(CustomerAddress::class, 'customer_id', 'customer_id'); }
+    public function defaultAddress() { return $this->hasOne(CustomerAddress::class, 'customer_id', 'customer_id')->where('is_default', true); }
 }

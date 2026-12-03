@@ -19,7 +19,6 @@ class CheckoutController extends Controller
         'first_name' => ['required', 'string', 'max:50', 'regex:/^[\pL ]+$/u'],
         'last_name' => ['required', 'string', 'max:50', 'regex:/^[\pL ]+$/u'],
         'contact_number' => ['required', 'string', 'regex:/^[0-9]+$/', 'min:7', 'max:14'],
-        'address' => ['required', 'string', 'max:100'],
     ];
 
     private const MESSAGES = [
@@ -28,7 +27,7 @@ class CheckoutController extends Controller
         'contact_number.regex' => 'Contact number may only contain digits.',
         'payment_method.in' => 'Please choose a valid payment method.',
         'fulfillment.in' => 'Please choose pickup or delivery.',
-        'address.required' => 'Enter a delivery address, or choose Pick up at store.',
+        'new_address.required_without' => 'Select a saved delivery address or enter a new one.',
     ];
 
     public function __construct(private CartService $carts, private CheckoutService $checkout) {}
@@ -48,7 +47,9 @@ class CheckoutController extends Controller
 
         return view('checkout.show', [
             'customer' => $customer,
-            'missing' => $this->missingDetails($customer, 'Delivery'),   // the address field shows only when Delivery is picked
+            'missing' => $this->missingDetails($customer),
+            'addresses' => $customer->addresses()->orderByDesc('is_default')->orderBy('address_id')->get(),
+            'defaultAddressId' => $customer->defaultAddress()->value('address_id'),
             'fulfillmentOptions' => CheckoutService::FULFILLMENT,
             'items' => $items,
             'warnings' => $warnings,
@@ -64,20 +65,32 @@ class CheckoutController extends Controller
             ['fulfillment' => ['required', Rule::in(CheckoutService::FULFILLMENT)]],
             self::MESSAGES,
         )['fulfillment'];
-        $missing = $this->missingDetails($customer, $fulfillment);
+        $missing = $this->missingDetails($customer);
+        $request->merge(['new_address' => $request->input('new_address', $request->input('address', $customer->address))]);
 
         // Only details that need attention can be submitted; other saved values are reused.
-        $data = $request->validate(
-            collect(self::RULES)->only($missing)->all()
-                + ['payment_method' => ['required', Rule::in(CheckoutService::PAYMENT_METHODS)]],
-            self::MESSAGES,
-        );
+        $rules = collect(self::RULES)->only($missing)->all()
+            + ['payment_method' => ['required', Rule::in(CheckoutService::PAYMENT_METHODS)]];
+        if ($fulfillment === 'Delivery') {
+            $rules += [
+                'address_id' => ['nullable', 'integer'],
+                'new_address' => ['nullable', 'required_without:address_id', 'string', 'max:100'],
+            ];
+        }
+        $data = $request->validate($rules, self::MESSAGES);
 
         $details = collect(array_keys(self::RULES))
             ->mapWithKeys(fn ($field) => [$field => $data[$field] ?? $customer->{$field}])
             ->all();
 
-        $invoice = $this->checkout->placeOrder($customer, $details, $data['payment_method'], $fulfillment);
+        $invoice = $this->checkout->placeOrder(
+            $customer,
+            $details,
+            $data['payment_method'],
+            $fulfillment,
+            isset($data['address_id']) ? (int) $data['address_id'] : null,
+            $data['new_address'] ?? null,
+        );
 
         // Stock deduction can flash a staff-only low-stock/reorder warning (ProcurementService); customers must not see it.
         $request->session()->forget('warning');
@@ -85,13 +98,11 @@ class CheckoutController extends Controller
         return redirect()->route('customer.orders.confirmation', $invoice);
     }
 
-    /** @return list<string> profile fields that are empty or require correction (the address only matters for Delivery) */
-    private function missingDetails(Customer $customer, string $fulfillment): array
+    /** @return list<string> profile fields that are empty or require correction */
+    private function missingDetails(Customer $customer): array
     {
-        $fields = $fulfillment === 'Delivery' ? array_keys(self::RULES) : array_diff(array_keys(self::RULES), ['address']);
-
         return array_values(array_filter(
-            $fields,
+            array_keys(self::RULES),
             fn ($field) => $field === 'contact_number'
                 ? ! preg_match('/^[0-9]{7,14}$/D', (string) $customer->contact_number)
                 : trim((string) $customer->{$field}) === '',

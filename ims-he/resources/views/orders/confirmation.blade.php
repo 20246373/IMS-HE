@@ -67,7 +67,7 @@
                 Our store team will contact you at <strong style="color: #111827;">{{ $invoice->customer->contact_number }}</strong> to confirm your order and arrange the delivery to:
             </p>
             <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.85rem 1rem; font-size: 0.9rem; color: #1f2937; margin: 0.75rem 0 1.25rem 0;">
-                <strong>Delivery Address:</strong> {{ $invoice->customer->address }}
+                <strong>Delivery Address:</strong> {{ $invoice->delivery_address ?: $invoice->customer->address }}
             </div>
         @else
             <p style="font-size: 0.95rem; color: #374151; line-height: 1.6; margin: 0.75rem 0 1.25rem;">

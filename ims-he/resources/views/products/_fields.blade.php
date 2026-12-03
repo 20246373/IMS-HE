@@ -33,6 +33,7 @@
   <x-field label="Stock quantity" name="stock_quantity" type="number" min="0" :value="$product?->stock_quantity ?? 0" />
  @endunless
  <x-field label="Reorder level" name="reorder_level" type="number" min="0" :value="$product?->reorder_level ?? 0" />
+ <x-field label="Minimum customer age" name="minimum_age" type="number" min="1" max="65535" :value="$product?->minimum_age" :required="false" />
  <div class="field">
   <label class="optional" for="image">Photo (jpg, png or webp, max 5 MB)</label>
   @if($product?->image_path)<img src="{{ asset('storage/' . $product->image_path) }}" alt="" style="display:block;max-height:90px;margin:.3rem 0">@endif

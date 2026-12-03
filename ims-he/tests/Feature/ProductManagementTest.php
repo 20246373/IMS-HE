@@ -166,6 +166,22 @@ class ProductManagementTest extends TestCase
             ->assertSee('Stanley');
     }
 
+    public function test_product_minimum_age_is_managed_in_the_product_form(): void
+    {
+        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $this->actingAs($clerk)->get(route('products.create'))
+            ->assertOk()->assertSee('name="minimum_age"', false);
+
+        $this->actingAs($clerk)->post(route('products.store'), $this->payload(['minimum_age' => 18]))
+            ->assertRedirect(route('products.index'));
+
+        $product = Product::where('product_name', 'Claw Hammer')->firstOrFail();
+        $this->assertSame(18, $product->minimum_age);
+        $this->actingAs($clerk)->put(route('products.update', $product), $this->payload(['minimum_age' => 0]))
+            ->assertSessionHasErrors('minimum_age');
+        $this->assertSame(18, $product->fresh()->minimum_age);
+    }
+
     public function test_duplicate_name_and_invalid_data_are_rejected(): void
     {
         $clerk = $this->staff(User::INVENTORY_CLERK);

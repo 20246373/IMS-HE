@@ -43,12 +43,6 @@
                         @endif
                     </td>
                 </tr>
-                <tr>
-                    <td style="color: #4b5563; font-weight: 600;">Member Since</td>
-                    <td style="color: #111827; font-weight: 500;">
-                        {{ $customer->created_at ? $customer->created_at->format('M j, Y') : 'N/A' }}
-                    </td>
-                </tr>
             </tbody>
         </table>
     </div>
@@ -56,7 +50,7 @@
     {{-- 2. Edit Profile Form Card --}}
     <div class="checkout-card" style="margin-bottom: 0;">
         <div style="border-bottom: 1px solid #e5e7eb; padding-bottom: 0.75rem; margin-bottom: 1rem;">
-            <h3 style="margin: 0; font-size: 1.1rem; color: #111827;">Personal Details & Address</h3>
+            <h3 style="margin: 0; font-size: 1.1rem; color: #111827;">Personal Details</h3>
             <p style="margin: 0.35rem 0 0 0; font-size: 0.85rem; color: #6b7280;">
                 These details will automatically pre-fill when placing orders at checkout.
             </p>
@@ -94,19 +88,23 @@
                         style="width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: 0.95rem; box-sizing: border-box;">
                 </div>
 
-                {{-- Delivery Address --}}
                 <div style="grid-column: 1 / -1;">
-                    <label for="address" style="font-weight: 600; font-size: 0.875rem; display: block; margin-bottom: 0.35rem; color: #374151;">
-                        Default Delivery Address
+                    <label for="date_of_birth" style="font-weight: 600; font-size: 0.875rem; display: block; margin-bottom: 0.35rem; color: #374151;">
+                        Date of Birth
                     </label>
-                    <input type="text" id="address" name="address" value="{{ old('address', $customer->address) }}" maxlength="100" placeholder="Street, Barangay, City, Province" autocomplete="street-address"
+                    <input type="date" id="date_of_birth" name="date_of_birth" value="{{ old('date_of_birth', $customer->date_of_birth?->format('Y-m-d')) }}" max="{{ today()->toDateString() }}"
                         style="width: 100%; padding: 0.6rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: 0.95rem; box-sizing: border-box;">
+                    <p style="font-size: 0.85rem; color: #6b7280; margin: 0.35rem 0 0;">
+                        Calculated age: {{ $customer->age === null ? 'Not provided' : $customer->age }}
+                    </p>
                 </div>
+
             </div>
 
             <button type="submit" class="btn-primary" style="padding: 0.75rem 1.5rem; font-size: 0.95rem;">
                 Save Profile Changes
             </button>
+            <a class="btn" href="{{ route('customer.addresses.index') }}" style="margin-left:.5rem;">Manage saved addresses</a>
         </form>
     </div>
 

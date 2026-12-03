@@ -8,6 +8,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CustomerAccountController;
+use App\Http\Controllers\CustomerAddressController;
 use App\Http\Controllers\CustomerAuthController;
 use App\Http\Controllers\CustomerManagementController;
 use App\Http\Controllers\DashboardController;
@@ -85,6 +86,10 @@ Route::name('customer.')->group(function () {
     Route::middleware('auth:customer')->group(function () {
         Route::get('/account', [CustomerAuthController::class, 'account'])->name('account');
         Route::patch('/account', [CustomerAuthController::class, 'updateProfile'])->name('account.update');
+        Route::get('/addresses', [CustomerAddressController::class, 'index'])->name('addresses.index');
+        Route::post('/addresses', [CustomerAddressController::class, 'store'])->name('addresses.store');
+        Route::put('/addresses/{address}', [CustomerAddressController::class, 'update'])->name('addresses.update');
+        Route::delete('/addresses/{address}', [CustomerAddressController::class, 'destroy'])->name('addresses.destroy');
         Route::post('/customer/logout', [CustomerAuthController::class, 'logout'])->name('logout');
 
         Route::get('/cart', [CartController::class, 'index'])->name('cart.index');

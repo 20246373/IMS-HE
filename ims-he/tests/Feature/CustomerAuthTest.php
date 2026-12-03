@@ -149,10 +149,12 @@ class CustomerAuthTest extends TestCase
         $this->actingAs($customer, 'customer')->get('/account')->assertOk()->assertSee('juan@example.com');
 
         $this->actingAs($customer, 'customer')->patch(route('customer.account.update'), [
-            'first_name' => 'Juan', 'last_name' => 'Dela Cruz', 'contact_number' => '09171234567', 'address' => 'Baguio City',
+            'first_name' => 'Juan', 'last_name' => 'Dela Cruz', 'contact_number' => '09171234567', 'address' => 'Baguio City', 'date_of_birth' => '2000-12-03',
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('customers', ['customer_id' => $customer->customer_id, 'first_name' => 'Juan', 'address' => 'Baguio City']);
+        $this->assertSame('2000-12-03', $customer->fresh()->date_of_birth->toDateString());
+        $this->assertSame(now()->year - 2000 - (now()->format('md') < '1203' ? 1 : 0), $customer->fresh()->age);
 
         $this->actingAs($customer, 'customer')->patch(route('customer.account.update'), [
             'address' => 'Unsaved address',
@@ -195,6 +197,19 @@ class CustomerAuthTest extends TestCase
                 ->assertRedirect($account)->assertSessionHasNoErrors();
             $this->assertSame($validNumber === '' ? null : $validNumber, $customer->fresh()->contact_number);
         }
+    }
+
+    public function test_profile_rejects_invalid_and_future_dates_of_birth(): void
+    {
+        $customer = $this->customer(['email_verified_at' => now()]);
+
+        foreach (['not-a-date', today()->addDay()->toDateString()] as $dateOfBirth) {
+            $this->actingAs($customer, 'customer')->patch(route('customer.account.update'), ['date_of_birth' => $dateOfBirth])
+                ->assertSessionHasErrors('date_of_birth');
+        }
+
+        $this->assertNull($customer->fresh()->date_of_birth);
+        $this->assertNull($customer->fresh()->age);
     }
 
     public function test_signed_verification_link_verifies_the_email_and_signs_the_customer_in(): void

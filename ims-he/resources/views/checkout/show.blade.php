@@ -47,7 +47,7 @@
             {{-- Contact details (only the ones missing from the profile are asked for) --}}
             <div class="checkout-card">
                 <h3 style="margin-top:0; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.75rem;">2. Your Details</h3>
-                @php($askDetails = array_values(array_diff($missing, ['address'])))
+                @php($askDetails = $missing)
 
                 @if($askDetails)
                     <p><small style="color: #6b7280;">Please complete your details so our store team can contact you.</small></p>
@@ -71,14 +71,21 @@
                     </p>
                 @endif
 
-                {{-- Delivery address: only shown (and only sent) when Delivery is chosen --}}
+                {{-- Delivery address: choose a saved address or enter a new one. --}}
                 <div data-show-for="Delivery" style="margin-top: 1rem;">
-                    @if(in_array('address', $missing))
-                        <x-field label="Delivery Address" name="address" :value="old('address')" maxlength="100" autocomplete="street-address" />
-                    @else
-                        <p style="font-size: 0.95rem; color: #374151; margin: 0;"><strong>Delivery address:</strong> {{ $customer->address }}</p>
-                        <p style="font-size: 0.8rem; color: #6b7280; margin: 0.25rem 0 0;">To deliver somewhere else, change it on <a href="{{ route('customer.account') }}">My Account</a> first.</p>
-                    @endif
+                    <label for="address_id" style="font-weight:600;display:block;margin-bottom:.35rem;">Delivery address</label>
+                    <select id="address_id" name="address_id">
+                        <option value="" @selected(old('address_id', $defaultAddressId) === null)>Enter a new address or choose a saved address</option>
+                        @foreach($addresses as $address)
+                            <option value="{{ $address->address_id }}" @selected((string) old('address_id', $defaultAddressId) === (string) $address->address_id)>
+                                {{ $address->label ? $address->label.' - ' : '' }}{{ $address->address }}{{ $address->is_default ? ' (Default)' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('address_id')<p class="field-error">{{ $message }}</p>@enderror
+                    <div id="new-delivery-address" style="margin-top:.75rem;">
+                        <x-field label="New delivery address" name="new_address" :value="old('new_address', $customer->address)" maxlength="100" autocomplete="street-address" />
+                    </div>
                 </div>
             </div>
 
@@ -144,6 +151,11 @@
  // which means the address is only required (and only saved) for Delivery.
  (function () {
   var radios = document.querySelectorAll('input[name=fulfillment]');
+    var addressSelect = document.getElementById('address_id');
+    var newAddress = document.getElementById('new-delivery-address');
+    function showDelivery() {
+     return (document.querySelector('input[name=fulfillment]:checked') || {}).value === 'Delivery';
+    }
   function apply() {
    var chosen = (document.querySelector('input[name=fulfillment]:checked') || {}).value;
    document.querySelectorAll('[data-show-for]').forEach(function (el) {
@@ -151,8 +163,14 @@
     el.hidden = !show;
     el.querySelectorAll('input, select, textarea').forEach(function (input) { input.disabled = !show; });
    });
+    if (addressSelect && newAddress) {
+     var useNewAddress = addressSelect.value === '';
+     newAddress.hidden = !useNewAddress;
+     newAddress.querySelectorAll('input').forEach(function (input) { input.disabled = !showDelivery() || !useNewAddress; });
+    }
   }
   radios.forEach(function (r) { r.addEventListener('change', apply); });
+  if (addressSelect) addressSelect.addEventListener('change', apply);
   apply();
  })();
 </script>

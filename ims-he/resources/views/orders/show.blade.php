@@ -26,7 +26,7 @@
             <div style="color: #374151;">
                 {{ trim($invoice->customer->first_name.' '.$invoice->customer->last_name) }}<br>
                 {{ $invoice->customer->contact_number }}
-                @if($invoice->isDelivery())<br>{{ $invoice->customer->address }}@endif
+                @if($invoice->isDelivery())<br>{{ $invoice->delivery_address ?: $invoice->customer->address }}@endif
             </div>
         </div>
         <div>

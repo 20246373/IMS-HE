@@ -23,11 +23,12 @@ class Product extends Model
         'unit_price',
         'stock_quantity',
         'reorder_level',
+        'minimum_age',
         'image_path',
         'is_active',
     ];
 
-    protected $casts = ['unit_price' => 'decimal:2', 'is_active' => 'boolean'];
+    protected $casts = ['unit_price' => 'decimal:2', 'minimum_age' => 'integer', 'is_active' => 'boolean'];
 
     public function category()
     {
