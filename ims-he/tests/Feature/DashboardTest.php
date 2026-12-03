@@ -94,9 +94,9 @@ class DashboardTest extends TestCase
             ->assertDontSee('Employee accounts');
     }
 
-    public function test_treasurer_only_sees_sales(): void
+    public function test_finance_manager_only_sees_sales(): void
     {
-        $this->signInAs(User::TREASURER);
+        $this->signInAs(User::FINANCE_MANAGER);
 
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('Revenue This Month')
@@ -105,9 +105,9 @@ class DashboardTest extends TestCase
             ->assertDontSee('Pending Purchase Orders');
     }
 
-    public function test_inventory_clerk_sees_stock_and_procurement_but_not_sales_or_accounts(): void
+    public function test_procurement_clerk_sees_stock_and_procurement_but_not_sales_or_accounts(): void
     {
-        $this->signInAs(User::INVENTORY_CLERK);
+        $this->signInAs(User::PROCUREMENT_CLERK);
 
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('Low-stock products')
@@ -118,7 +118,7 @@ class DashboardTest extends TestCase
 
     public function test_low_stock_widget_uses_the_shared_warning_alert_and_links_to_the_low_stock_list(): void
     {
-        $this->signInAs(User::INVENTORY_CLERK);
+        $this->signInAs(User::PROCUREMENT_CLERK);
         $category = Category::create(['category_name' => 'Hardware']);
         Product::create([
             'category_id' => $category->category_id,

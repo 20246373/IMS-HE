@@ -234,7 +234,7 @@ class AutoPurchaseOrderTest extends TestCase
         $clerk = User::create([
             'email' => 'auto-po-clerk@example.com',
             'password' => 'secret123',
-            'role' => User::INVENTORY_CLERK,
+            'role' => User::PROCUREMENT_CLERK,
             'status' => User::STATUS_ACTIVE,
         ]);
         $auto = PurchaseOrder::create([

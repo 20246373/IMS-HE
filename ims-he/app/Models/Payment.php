@@ -35,6 +35,17 @@ class Payment extends Model
     }
 
     /**
+     * Card and online banking payments have no 13-digit GCash number: staff enter the bank's or card's transaction
+     * reference (6 to 30 letters or digits), also unique so one transfer cannot pay for two orders.
+     *
+     * @return list<mixed>
+     */
+    public static function transactionReferenceFormat(): array
+    {
+        return ['regex:/^[A-Za-z0-9\-]{6,30}$/', Rule::unique('payments', 'reference_no')];
+    }
+
+    /**
      * POS: required when the sale's payment method (in the same form) is GCash, refused otherwise.
      *
      * @return array<string, list<mixed>>

@@ -65,8 +65,8 @@ class DatabaseSeeder extends Seeder
         // Staff: [email name, role, first, last, position, daily_rate]
         foreach ([
             ['president',  User::PRESIDENT,        'Pedro',  'Reyes',   'President',        1000],
-            ['treasurer',  User::TREASURER,        'Maria',  'Santos',  'Treasurer',         800],
-            ['clerk',      User::INVENTORY_CLERK,  'Jose',   'Garcia',  'Inventory Clerk',   650],
+            ['finance.manager', User::FINANCE_MANAGER, 'Maria', 'Santos', 'Finance Manager', 800],
+            ['procurement.clerk', User::PROCUREMENT_CLERK, 'Jose', 'Garcia', 'Procurement Clerk', 650],
             ['supervisor', User::STORE_SUPERVISOR, 'Ana',    'Lopez',   'Store Supervisor',  750],
             ['employee',   User::EMPLOYEE,         'Luis',   'Mendoza', 'Sales Associate',   610],
         ] as $i => [$emailName, $role, $first, $last, $position, $rate]) {

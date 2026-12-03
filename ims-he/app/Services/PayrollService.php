@@ -41,7 +41,6 @@ class PayrollService
             ]);
 
             $totalGross = 0.0;
-            $totalDeductions = 0.0;
             $totalNet = 0.0;
 
             foreach (Employee::where('status', 'Active')->orderBy('employee_id')->get() as $employee) {
@@ -53,13 +52,11 @@ class PayrollService
 
                 $payroll->payslips()->create(['employee_id' => $employee->employee_id] + $values);
                 $totalGross += $values['gross_pay'];
-                $totalDeductions += $values['total_deductions'];
                 $totalNet += $values['net_pay'];
             }
 
             $payroll->update([
                 'total_gross' => round($totalGross, 2),
-                'total_deductions' => round($totalDeductions, 2),
                 'total_net' => round($totalNet, 2),
             ]);
             AuditLog::record('Created', 'payrolls', $payroll->payroll_id);
@@ -69,7 +66,7 @@ class PayrollService
     }
 
     /**
-     * @return array{days_worked:float,overtime_hours:float,gross_pay:float,sss_deduction:float,philhealth_deduction:float,pagibig_deduction:float,tax_deduction:float,other_deductions:float,total_deductions:float,net_pay:float}
+     * @return array{days_worked:float,overtime_hours:float,gross_pay:float,net_pay:float}
      */
     public function calculate(Employee $employee, Collection $attendance): array
     {
@@ -82,23 +79,12 @@ class PayrollService
             + $overtimeHours * ($dailyRate / (float) $config['hours_per_day']) * (float) $config['overtime_multiplier'],
             2,
         );
-        $sss = $this->deduction($gross, $config['sss']);
-        $philhealth = $this->deduction($gross, $config['philhealth']);
-        $pagibig = $this->deduction($gross, $config['pagibig']);
-        $tax = $this->withholdingTax($gross, $config['withholding_tax_brackets']);
-        $totalDeductions = round($sss + $philhealth + $pagibig + $tax, 2);
 
         return [
             'days_worked' => $daysWorked,
             'overtime_hours' => $overtimeHours,
             'gross_pay' => $gross,
-            'sss_deduction' => $sss,
-            'philhealth_deduction' => $philhealth,
-            'pagibig_deduction' => $pagibig,
-            'tax_deduction' => $tax,
-            'other_deductions' => 0.0,
-            'total_deductions' => $totalDeductions,
-            'net_pay' => round($gross - $totalDeductions, 2),
+            'net_pay' => $gross,
         ];
     }
 
@@ -136,31 +122,5 @@ class PayrollService
 
             $payroll->delete();
         });
-    }
-
-    /**
-     * @param  array{mode:string,value:float}  $rule
-     */
-    private function deduction(float $gross, array $rule): float
-    {
-        if ($rule['mode'] === 'fixed') {
-            return round($gross > 0 ? (float) $rule['value'] : 0.0, 2);
-        }
-
-        return round($gross * (float) $rule['value'], 2);
-    }
-
-    /**
-     * @param  array<int,array{up_to:?float,base:float,rate:float}>  $brackets
-     */
-    private function withholdingTax(float $gross, array $brackets): float
-    {
-        foreach ($brackets as $bracket) {
-            if ($bracket['up_to'] === null || $gross <= $bracket['up_to']) {
-                return round((float) $bracket['base'] + $gross * (float) $bracket['rate'], 2);
-            }
-        }
-
-        return 0.0;
     }
 }

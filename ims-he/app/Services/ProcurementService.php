@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class ProcurementService
 {
-    public function __construct(private InventoryService $inventory, private LedgerService $ledger) {}
+    public function __construct(private InventoryService $inventory) {}
 
     /**
      * Creates a Pending, auto-generated PO when a deduction leaves a product at or below
@@ -135,33 +135,32 @@ class ProcurementService
                 throw ValidationException::withMessages($validationErrors);
             }
 
-            $deliveryAmount = 0.0;
             foreach ($quantities as $poItemId => $entry) {
                 $purchaseOrderItem = $itemsById->get((int) $poItemId);
                 $newReceivedQuantity = $entry['quantity'];
 
                 if ($newReceivedQuantity > 0) {
-                    $this->inventory->add(
+                    $updatedProduct = $this->inventory->add(
                         (int) $purchaseOrderItem->product_id,
                         $newReceivedQuantity,
                         'PO',
                         (int) $po->po_id,
                     );
+
+                    // Received units are inventory, not an expense. Keep a moving-average unit cost
+                    // so the cost of goods sold can be recorded when the units are eventually sold.
+                    $unitCost = (float) $purchaseOrderItem->unit_cost;
+                    $oldQuantity = max(0, (int) $updatedProduct->stock_quantity - $newReceivedQuantity);
+                    $oldCost = (float) $updatedProduct->cost_price;
+                    $newCost = $oldQuantity > 0 && $oldCost > 0
+                        ? (($oldQuantity * $oldCost) + ($newReceivedQuantity * $unitCost)) / ($oldQuantity + $newReceivedQuantity)
+                        : $unitCost;
+
+                    $updatedProduct->update(['cost_price' => round($newCost, 2)]);
                 }
 
                 $purchaseOrderItem->quantity_received += $newReceivedQuantity;
                 $purchaseOrderItem->save();
-                $deliveryAmount += $newReceivedQuantity * (float) $purchaseOrderItem->unit_cost;
-            }
-
-            if ($deliveryAmount > 0) {
-                $this->ledger->record(
-                    'Expense',
-                    $deliveryAmount,
-                    "Delivery - PO #{$po->po_id}",
-                    'PO',
-                    $po->po_id,
-                );
             }
 
             if ($items->every(fn (PurchaseOrderItem $item) => (int) $item->quantity_received >= (int) $item->quantity)) {

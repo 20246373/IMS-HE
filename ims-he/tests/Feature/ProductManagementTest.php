@@ -50,6 +50,7 @@ class ProductManagementTest extends TestCase
             'category_id' => $this->cat->category_id,
             'description' => '16oz claw hammer',
             'unit_price' => '350.00',
+            'cost_price' => '250.00',
             'stock_quantity' => 20,
             'reorder_level' => 5,
         ], $overrides);
@@ -65,13 +66,14 @@ class ProductManagementTest extends TestCase
 
     public function test_clerk_can_add_a_product_with_brand_and_opening_stock_logged(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)->post(route('products.store'), $this->payload())
             ->assertRedirect(route('products.index'));
 
         $product = Product::where('product_name', 'Claw Hammer')->firstOrFail();
         $this->assertSame('Stanley', $product->brand);
+        $this->assertSame('250.00', $product->cost_price);
         $this->assertSame(20, (int) $product->stock_quantity);
         $this->assertTrue((bool) $product->is_active);
         $this->assertDatabaseHas('inventory_transactions', [
@@ -83,7 +85,7 @@ class ProductManagementTest extends TestCase
     public function test_clerk_can_add_a_product_with_an_image(): void
     {
         Storage::fake('public');
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)->post(route('products.store'), $this->payload([
             'image' => UploadedFile::fake()->image('claw-hammer.jpg', 100, 100),
@@ -97,7 +99,7 @@ class ProductManagementTest extends TestCase
     public function test_product_image_must_be_a_supported_image(): void
     {
         Storage::fake('public');
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)->post(route('products.store'), $this->payload([
             'image' => UploadedFile::fake()->create('manual.pdf', 100, 'application/pdf'),
@@ -120,7 +122,7 @@ class ProductManagementTest extends TestCase
 
     public function test_brand_is_required_for_product_creation(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)->post(route('products.store'), $this->payload(['brand' => '']))
             ->assertSessionHasErrors(['brand']);
@@ -128,7 +130,7 @@ class ProductManagementTest extends TestCase
 
     public function test_admin_search_matches_product_name_or_brand(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $this->product('Claw Hammer');
         $target = Product::create([
             'category_id' => $this->cat->category_id,
@@ -148,7 +150,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_forms_and_list_show_the_brand(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $this->product('Claw Hammer');
 
         $this->actingAs($clerk)->get(route('products.create'))
@@ -184,7 +186,7 @@ class ProductManagementTest extends TestCase
 
     public function test_duplicate_name_and_invalid_data_are_rejected(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $this->product('Claw Hammer');
 
         $this->actingAs($clerk)->post(route('products.store'), $this->payload())
@@ -208,6 +210,7 @@ class ProductManagementTest extends TestCase
             'product_name' => 'Claw Hammer Pro',
             'brand' => 'Milwaukee',
             'unit_price' => '400.00',
+            'cost_price' => '275.00',
             'reorder_level' => 8,
             'supplier_id' => $supplier->supplier_id,
             // These two are not editable and must be ignored even when tampered with.
@@ -219,6 +222,7 @@ class ProductManagementTest extends TestCase
         $this->assertSame('Claw Hammer Pro', $product->product_name);
         $this->assertSame('Milwaukee', $product->brand);
         $this->assertSame('400.00', $product->unit_price);
+        $this->assertSame('275.00', $product->cost_price);
         $this->assertSame(8, (int) $product->reorder_level);
         $this->assertSame($supplier->supplier_id, (int) $product->supplier_id);
 
@@ -231,7 +235,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_edit_shows_product_id_and_stock_as_read_only(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $product = $this->product('Claw Hammer', stock: 10);
 
         $this->actingAs($clerk)->get(route('products.edit', $product))
@@ -244,7 +248,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_without_history_can_be_deleted(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $this->actingAs($clerk)->post(route('products.store'), $this->payload());
         $product = Product::firstOrFail();
 
@@ -257,7 +261,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_linked_to_a_purchase_order_cannot_be_deleted(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $product = $this->product();
         $supplier = Supplier::create(['supplier_name' => 'Sample Supply', 'contact_number' => '09170000000', 'address' => 'Baguio City']);
         $po = PurchaseOrder::create(['supplier_id' => $supplier->supplier_id, 'order_date' => today(), 'status' => 'Pending']);
@@ -271,7 +275,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_linked_to_an_invoice_cannot_be_deleted(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $product = $this->product();
         $invoice = Invoice::create(['invoice_date' => today(), 'channel' => 'Walk-in', 'status' => 'Pending', 'total_amount' => 350]);
         InvoiceItem::create([
@@ -287,7 +291,7 @@ class ProductManagementTest extends TestCase
 
     public function test_product_in_a_customer_cart_cannot_be_deleted(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $product = $this->product();
         $customer = Customer::create(['email' => 'cart@example.com', 'password' => 'secret123']);
         $cart = Cart::create(['customer_id' => $customer->customer_id]);
@@ -302,7 +306,7 @@ class ProductManagementTest extends TestCase
 
     public function test_the_product_list_has_no_hide_or_show_controls(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $this->product();
 
         $this->actingAs($clerk)->get(route('products.index'))
@@ -318,11 +322,11 @@ class ProductManagementTest extends TestCase
     {
         $this->get(route('products.index'))->assertRedirect(route('login', ['as' => 'employee']));
 
-        foreach ([User::EMPLOYEE, User::TREASURER] as $role) {
+        foreach ([User::EMPLOYEE, User::FINANCE_MANAGER] as $role) {
             $this->actingAs($this->staff($role))->get(route('products.index'))->assertForbidden();
         }
 
-        $this->actingAs($this->staff(User::INVENTORY_CLERK))->get(route('products.index'))->assertOk();
+        $this->actingAs($this->staff(User::PROCUREMENT_CLERK))->get(route('products.index'))->assertOk();
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))->get(route('products.index'))->assertOk();
         $this->actingAs($this->staff(User::PRESIDENT))->get(route('products.index'))->assertOk();
     }
@@ -331,7 +335,7 @@ class ProductManagementTest extends TestCase
     {
         $supplier = Supplier::create(['supplier_name' => 'Sample Supply', 'contact_number' => '09170000000', 'address' => 'Baguio City']);
 
-        $this->actingAs($this->staff(User::INVENTORY_CLERK))->get(route('suppliers.index'))->assertOk();
+        $this->actingAs($this->staff(User::PROCUREMENT_CLERK))->get(route('suppliers.index'))->assertOk();
         $this->actingAs($this->staff(User::STORE_SUPERVISOR))->get(route('suppliers.index'))->assertOk();
         $this->actingAs($this->staff(User::PRESIDENT))->get(route('suppliers.index'))->assertOk();
 

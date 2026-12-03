@@ -20,7 +20,7 @@ use Illuminate\View\View;
 use Throwable;
 
 // Inventory Module, UC12 Add / UC13 Edit / UC14 Delete for products (SDD 4.1, 7.2.4).
-// Roles: Inventory Clerk, Store Supervisor (see routes/web.php).
+// Roles: Procurement Clerk, Store Supervisor (see routes/web.php).
 class ProductController extends Controller
 {
     private const MESSAGES = [
@@ -86,6 +86,7 @@ class ProductController extends Controller
         }
 
         $data = $request->validate($this->rules(), self::MESSAGES);
+        $data['cost_price'] = (float) ($data['cost_price'] ?? 0);
         $opening = (int) $data['stock_quantity'];
 
         $product = DB::transaction(function () use ($request, $data, $opening) {
@@ -131,6 +132,7 @@ class ProductController extends Controller
         }
 
         $data = $request->validate($this->rules($product), self::MESSAGES);
+        $data['cost_price'] = (float) ($data['cost_price'] ?? 0);
         $attributes = Arr::except($data, ['image', 'stock_quantity', 'product_id']);
 
         if ($request->hasFile('image')) {
@@ -220,6 +222,8 @@ class ProductController extends Controller
             'category_id' => ['required', 'integer', 'exists:categories,category_id'],
             'description' => ['nullable', 'string', 'max:255'],
             'unit_price' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
+            'cost_price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'weight_kg' => ['nullable', 'numeric', 'min:0.01', 'max:99999.99'],
             'reorder_level' => ['required', 'integer', 'min:0', 'max:4294967295'],
             'minimum_age' => ['nullable', 'integer', 'min:1', 'max:65535'],
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,supplier_id'],

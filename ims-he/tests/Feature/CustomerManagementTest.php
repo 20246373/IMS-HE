@@ -155,7 +155,7 @@ class CustomerManagementTest extends TestCase
                 ->assertOk();
         }
 
-        foreach ([User::ADMINISTRATOR, User::EMPLOYEE, User::TREASURER, User::INVENTORY_CLERK] as $role) {
+        foreach ([User::ADMINISTRATOR, User::EMPLOYEE, User::FINANCE_MANAGER, User::PROCUREMENT_CLERK] as $role) {
             $this->actingAs($this->staff($role))
                 ->get(route('customers.index'))
                 ->assertForbidden();

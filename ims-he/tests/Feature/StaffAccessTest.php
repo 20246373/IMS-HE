@@ -72,12 +72,12 @@ class StaffAccessTest extends TestCase
 
     public function test_employee_with_a_role_is_not_sent_to_the_waiting_page(): void
     {
-        $this->actingAs($this->staff(User::INVENTORY_CLERK))->get(route('staff.pending'))->assertRedirect(route('dashboard'));
+        $this->actingAs($this->staff(User::PROCUREMENT_CLERK))->get(route('staff.pending'))->assertRedirect(route('dashboard'));
     }
 
     public function test_staff_log_in_with_email_and_pending_goes_to_the_waiting_page(): void
     {
-        $clerk = $this->staff(User::INVENTORY_CLERK, ['email' => 'clerk1@example.com']);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK, ['email' => 'clerk1@example.com']);
 
         $this->post('/login', ['login' => 'CLERK1@example.com', 'password' => 'secret123'])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($clerk, 'web');
@@ -110,7 +110,7 @@ class StaffAccessTest extends TestCase
 
     public function test_locking_an_account_ends_its_session(): void
     {
-        $user = $this->staff(User::INVENTORY_CLERK);
+        $user = $this->staff(User::PROCUREMENT_CLERK);
         $this->actingAs($user)->get(route('dashboard'))->assertOk();
 
         $user->update(['status' => User::STATUS_LOCKED]);
@@ -124,12 +124,12 @@ class StaffAccessTest extends TestCase
         $pending = $this->staff(User::PENDING);
 
         $this->from(route('users.index'))
-            ->actingAs($administrator)->post(route('users.role', $pending), ['role' => User::INVENTORY_CLERK])
+            ->actingAs($administrator)->post(route('users.role', $pending), ['role' => User::PROCUREMENT_CLERK])
             ->assertRedirect(route('users.index'))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status');
 
-        $this->assertSame(User::INVENTORY_CLERK, $pending->fresh()->role);
+        $this->assertSame(User::PROCUREMENT_CLERK, $pending->fresh()->role);
         $this->assertDatabaseHas('audit_logs', ['action' => 'Role Assigned', 'table_name' => 'users', 'record_id' => $pending->user_id]);
 
         $this->actingAs($pending->fresh())->get(route('products.index'))->assertOk();
@@ -216,9 +216,9 @@ class StaffAccessTest extends TestCase
 
     public function test_audit_log_shows_date_time_and_the_persons_name(): void
     {
-        $employee = Employee::create(['first_name' => 'Maria', 'last_name' => 'Santos', 'position' => 'Treasurer', 'daily_rate' => 800, 'date_hired' => today(), 'status' => 'Active']);
-        $treasurer = $this->staff(User::TREASURER, ['employee_id' => $employee->employee_id]);
-        AuditLog::record('Updated', 'products', 7, $treasurer->user_id);
+        $employee = Employee::create(['first_name' => 'Maria', 'last_name' => 'Santos', 'position' => 'Finance Manager', 'daily_rate' => 800, 'date_hired' => today(), 'status' => 'Active']);
+        $financeManager = $this->staff(User::FINANCE_MANAGER, ['employee_id' => $employee->employee_id]);
+        AuditLog::record('Updated', 'products', 7, $financeManager->user_id);
 
         $this->actingAs($this->staff(User::ADMINISTRATOR))->get(route('audit.index'))->assertOk()
             ->assertSeeInOrder(['<th>Date</th>', '<th>Time</th>', '<th>Name</th>', '<th>Action</th>'], false)
@@ -313,13 +313,13 @@ class StaffAccessTest extends TestCase
             'first_name' => 'Linked',
             'last_name' => 'Employee',
             'email' => 'Changed@Example.com',
-            'role' => User::TREASURER,
+            'role' => User::FINANCE_MANAGER,
             'status' => User::STATUS_LOCKED,
         ])->assertRedirect(route('users.index'));
 
         $updated = $target->fresh();
         $this->assertSame('changed@example.com', $updated->email);
-        $this->assertSame(User::TREASURER, $updated->role);
+        $this->assertSame(User::FINANCE_MANAGER, $updated->role);
         $this->assertSame(User::STATUS_LOCKED, $updated->status);
         $this->assertSame($employee->employee_id, $updated->employee_id);
         $this->assertSame('Linked Employee', $updated->displayName());
@@ -334,7 +334,7 @@ class StaffAccessTest extends TestCase
             'first_name' => 'Linked',
             'last_name' => 'Employee',
             'email' => 'changed@example.com',
-            'role' => User::TREASURER,
+            'role' => User::FINANCE_MANAGER,
             'status' => User::STATUS_ACTIVE,
         ])->assertRedirect(route('users.index'));
 
@@ -385,6 +385,34 @@ class StaffAccessTest extends TestCase
             'status' => User::STATUS_LOCKED,
         ])->assertSessionHasErrors('status');
     }
+
+    public function test_the_president_account_cannot_be_locked_and_has_no_lock_option(): void
+    {
+        $administrator = $this->staff(User::ADMINISTRATOR);
+        $president = $this->staff(User::PRESIDENT, ['email' => 'president@example.com']);
+
+        $this->actingAs($administrator)->post(route('users.lock', $president))
+            ->assertSessionHasErrors('user');
+        $this->assertSame(User::STATUS_ACTIVE, $president->fresh()->status);
+
+        $this->actingAs($administrator)->put(route('users.update', $president), [
+            'first_name' => 'Pedro',
+            'last_name' => 'Reyes',
+            'email' => $president->email,
+            'role' => User::PRESIDENT,
+            'status' => User::STATUS_LOCKED,
+        ])->assertSessionHasErrors('status');
+        $this->assertSame(User::STATUS_ACTIVE, $president->fresh()->status);
+
+        $this->actingAs($administrator)->get(route('users.index'))
+            ->assertOk()
+            ->assertDontSee(route('users.lock', $president));
+
+        $this->actingAs($administrator)->get(route('users.edit', $president))
+            ->assertOk()
+            ->assertDontSee('<option value="Locked">', false);
+    }
+
 
     public function test_administrator_creates_an_account_and_it_links_the_employee_with_the_same_name(): void
     {

@@ -66,7 +66,7 @@ class OrderManagementTest extends TestCase
         foreach ([User::PRESIDENT, User::STORE_SUPERVISOR, User::EMPLOYEE] as $role) {
             $this->actingAs($this->staff($role))->get(route('online-orders.index'))->assertOk();
         }
-        foreach ([User::ADMINISTRATOR, User::TREASURER, User::INVENTORY_CLERK] as $role) {
+        foreach ([User::ADMINISTRATOR, User::FINANCE_MANAGER, User::PROCUREMENT_CLERK] as $role) {
             $this->actingAs($this->staff($role))->get(route('online-orders.index'))->assertForbidden();
         }
     }

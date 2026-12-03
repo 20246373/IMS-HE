@@ -27,6 +27,7 @@ class OrderManagementService
 
             $invoice->update(['status' => 'Completed']);
             $this->ledger->recordSale($invoice);
+            $this->ledger->recordCostOfGoodsSold($invoice);
             AuditLog::record('Completed', 'invoices', $invoice->invoice_id, $staff->user_id);
 
             return $invoice;

@@ -39,7 +39,7 @@
                 </tr>
                 @if($invoice->payment?->reference_no)
                     <tr>
-                        <td style="color: #4b5563; font-weight: 500;">GCash Ref. No.</td>
+                        <td style="color: #4b5563; font-weight: 500;">{{ $invoice->payment->payment_method === 'GCash' ? 'GCash Ref. No.' : 'Ref. No.' }}</td>
                         <td style="text-align: right; font-weight: 600; color: #111827;">{{ $invoice->payment->reference_no }}</td>
                     </tr>
                 @endif
@@ -47,11 +47,31 @@
                     <td style="color: #4b5563; font-weight: 500;">Pickup or Delivery</td>
                     <td style="text-align: right; font-weight: 600; color: #111827;">{{ $invoice->fulfillmentLabel() }}</td>
                 </tr>
+                @if($invoice->pickup_at)
+                    <tr>
+                        <td style="color: #4b5563; font-weight: 500;">Pickup Schedule</td>
+                        <td style="text-align: right; font-weight: 600; color: #111827;">{{ $invoice->pickup_at->format('M d, Y \\a\\t g:i A') }}</td>
+                    </tr>
+                @endif
+                @if((float) $invoice->delivery_fee > 0)
+                    <tr>
+                        <td style="color: #4b5563; font-weight: 500;">Items Subtotal</td>
+                        <td style="text-align: right; font-weight: 600; color: #111827;">{{ money($invoice->itemsSubtotal()) }}</td>
+                    </tr>
+                    <tr>
+                        <td style="color: #4b5563; font-weight: 500;">Delivery Fee</td>
+                        <td style="text-align: right; font-weight: 600; color: #111827;">{{ money($invoice->delivery_fee) }}</td>
+                    </tr>
+                @endif
                 <tr style="border-top: 2px dashed #e5e7eb;">
                     <td style="font-size: 1rem; font-weight: 700; color: #111827; padding-top: 0.85rem;">Grand Total</td>
                     <td style="text-align: right; font-size: 1.25rem; font-weight: 800; color: #1f3a5f; padding-top: 0.85rem;">
                         {{ money($invoice->total_amount) }}
                     </td>
+                </tr>
+                <tr>
+                    <td style="font-size: 0.85rem; color: #6b7280; border-bottom: 0;">Includes {{ \App\Support\Vat::percent() }}% VAT</td>
+                    <td style="text-align: right; font-size: 0.85rem; color: #6b7280; border-bottom: 0;">{{ money($invoice->vatAmount()) }}</td>
                 </tr>
             </tbody>
         </table>
@@ -71,7 +91,7 @@
             </div>
         @else
             <p style="font-size: 0.95rem; color: #374151; line-height: 1.6; margin: 0.75rem 0 1.25rem;">
-                We will prepare your order for pickup at the store. Our store team will contact you at <strong style="color: #111827;">{{ $invoice->customer->contact_number }}</strong> when it is ready. Please bring your order number <strong style="color: #111827;">#{{ $invoice->invoice_id }}</strong>.
+                We will prepare your order for pickup at the store{!! $invoice->pickup_at ? ' on <strong style="color: #111827;">'.e($invoice->pickup_at->format('M d, Y \\a\\t g:i A')).'</strong>' : '' !!}. Our store team will contact you at <strong style="color: #111827;">{{ $invoice->customer->contact_number }}</strong> when it is ready. Please bring your order number <strong style="color: #111827;">#{{ $invoice->invoice_id }}</strong>.
             </p>
         @endif
 
@@ -90,4 +110,25 @@
     </div>
 
 </div>
+
+@if(session('order_placed'))
+    {{-- Shown once, right after checkout (flashed by CheckoutController::store) --}}
+    <x-modal id="order-placed" title="Order placed!">
+        <p style="margin: 0 0 0.75rem; font-size: 0.95rem; color: #374151; line-height: 1.6;">
+            Thank you! Your order <strong>#{{ $invoice->invoice_id }}</strong> for <strong>{{ money($invoice->total_amount) }}</strong> has been received.
+            @if($invoice->pickup_at)
+                Pick it up on <strong>{{ $invoice->pickup_at->format('M d, Y \\a\\t g:i A') }}</strong>.
+            @elseif($invoice->isDelivery())
+                The store team will contact you to arrange the delivery.
+            @endif
+        </p>
+        <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1rem;">
+            <a class="btn-primary" href="{{ route('customer.orders.show', $invoice) }}" style="background: #ffffff; color: #1f3a5f; border: 1px solid #1f3a5f;">View receipt</a>
+            <button type="button" class="btn-primary" onclick="document.getElementById('order-placed').close()">OK</button>
+        </div>
+    </x-modal>
+    @push('scripts')
+    <script>document.getElementById('order-placed').showModal();</script>
+    @endpush
+@endif
 @endsection

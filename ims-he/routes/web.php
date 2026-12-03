@@ -226,6 +226,7 @@ Route::middleware(['auth:web', 'permission'])->group(function () {
     });
     Route::middleware('permission:payroll.view')->group(function () {
         Route::get('payrolls/{payroll}', [PayrollController::class, 'show'])->name('payrolls.show');
+        Route::get('payrolls/{payroll}/payslips', [PayrollController::class, 'payslips'])->name('payrolls.payslips');
         Route::get('payrolls/{payroll}/payslips/{payslip}', [PayrollController::class, 'payslip'])->name('payrolls.payslip');
         Route::get('payrolls/{payroll}/download', [PayrollController::class, 'download'])->name('payrolls.download');
     });
@@ -234,8 +235,6 @@ Route::middleware(['auth:web', 'permission'])->group(function () {
         Route::delete('payrolls/{payroll}', [PayrollController::class, 'destroy'])->name('payrolls.destroy');
     });
     Route::middleware('permission:ledger.record')->group(function () {
-        Route::get('ledger/create', [LedgerController::class, 'create'])->name('ledger.create');
-        Route::post('ledger', [LedgerController::class, 'store'])->name('ledger.store');
         Route::post('ledger/{ledger_entry}/reverse', [LedgerController::class, 'reverse'])->name('ledger.reverse');
     });
     Route::middleware('permission:reports.financial')->group(function () {

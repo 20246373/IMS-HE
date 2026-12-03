@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Auth;
 class RoleMiddleware
 {
     /**
-     * Usage: ->middleware('role:President,Treasurer')
+     * Usage: ->middleware('role:President,Finance Manager')
      * Also ends the session if an admin locked the account while the user was logged in.
      */
     public function handle(Request $request, Closure $next, string ...$roles)

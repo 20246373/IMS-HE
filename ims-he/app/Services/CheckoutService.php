@@ -7,6 +7,8 @@ use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Invoice;
 use App\Models\Payment;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,7 +17,10 @@ use Illuminate\Validation\ValidationException;
 // customer was paying), nothing is saved and the cart stays as it was.
 class CheckoutService
 {
-    public const PAYMENT_METHODS = ['Cash', 'GCash'];     // SDD 7.2.14. No online payment gateway yet (SDD 1.2).
+    public const PAYMENT_METHODS = ['Cash', 'GCash', 'Credit/Debit Card', 'Online Banking'];     // SDD 7.2.14. No online payment gateway yet (SDD 1.2).
+
+    /** Methods paid outside the system: staff record the transaction reference when they complete the order. */
+    public const REFERENCE_METHODS = ['GCash', 'Credit/Debit Card', 'Online Banking'];
 
     /** How an online order reaches the customer. Pickup is the default; Delivery also needs an address. */
     public const FULFILLMENT = ['Pickup', 'Delivery'];
@@ -25,6 +30,7 @@ class CheckoutService
     /**
     * @param  array{first_name:string,last_name:string,contact_number:string}  $details
      * @param  'Pickup'|'Delivery'  $fulfillment
+     * @param  CarbonInterface|null  $pickupAt  the date and time the customer will collect the order (Pickup only)
      */
     public function placeOrder(
         Customer $customer,
@@ -33,12 +39,13 @@ class CheckoutService
         string $fulfillment = 'Pickup',
         ?int $deliveryAddressId = null,
         ?string $newDeliveryAddress = null,
+       ?CarbonInterface $pickupAt = null,
     ): Invoice
     {
         $newDeliveryAddress ??= isset($details['address']) ? (string) $details['address'] : null;
         unset($details['address']);
 
-        return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress) {
+       return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress, $pickupAt) {
             $cart = $this->carts->cartFor($customer);
             $items = $cart->items()->with('product')->get();
 
@@ -101,6 +108,7 @@ class CheckoutService
                 'fulfillment' => $fulfillment,
                 'delivery_address_id' => $deliveryAddress?->address_id,
                 'delivery_address' => $deliveryAddress?->address,
+                'pickup_at' => $fulfillment === 'Pickup' ? $pickupAt : null,
                 'status' => 'Pending',                // staff confirm and fulfil the order later
                 'total_amount' => 0,
             ]);
@@ -123,8 +131,11 @@ class CheckoutService
                 $total += $subtotal;
             }
 
-            $total = round($total, 2);
-            $invoice->update(['total_amount' => $total]);
+            // The delivery fee is worked out here from the cart, never taken from the browser. total_amount is what the
+            // customer pays: the goods plus the delivery fee.
+            $deliveryFee = $fulfillment === 'Delivery' ? $this->deliveryFee($items) : 0.0;
+            $total = round($total + $deliveryFee, 2);
+            $invoice->update(['total_amount' => $total, 'delivery_fee' => $deliveryFee]);
 
             Payment::create([
                 'invoice_id' => $invoice->invoice_id,
@@ -141,5 +152,34 @@ class CheckoutService
 
             return $invoice->load('items.product', 'payment', 'customer');
         });
+    }
+
+    /**
+     * Delivery fee for a cart: the higher of the fee for the number of items and the fee for the package weight,
+     * like a courier's rate table. Products without a weight count as weightless, so the item-count fee applies.
+     *
+     * @param  Collection<int, \App\Models\CartItem>  $items  cart lines with their product loaded
+     */
+    public function deliveryFee(Collection $items): float
+    {
+        $count = (float) $items->sum('quantity');
+        $kg = (float) $items->sum(fn ($item) => $item->quantity * (float) $item->product->weight_kg);
+
+        return max(
+            $this->tierFee(config('checkout.delivery_fee_by_items'), $count),
+            $this->tierFee(config('checkout.delivery_fee_by_weight'), $kg),
+        );
+    }
+
+    /** @param  list<array{max:int|float|null,fee:int|float}>  $tiers */
+    private function tierFee(array $tiers, float $value): float
+    {
+        foreach ($tiers as $tier) {
+            if ($tier['max'] === null || $value <= $tier['max']) {
+                return (float) $tier['fee'];
+            }
+        }
+
+        return (float) end($tiers)['fee'];
     }
 }

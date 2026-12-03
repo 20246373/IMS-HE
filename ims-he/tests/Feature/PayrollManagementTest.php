@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\Payroll;
 use App\Models\User;
 use App\Services\PayrollService;
 use Carbon\Carbon;
@@ -60,19 +61,19 @@ class PayrollManagementTest extends TestCase
             $values = $service->calculate($employee, $rows);
 
             $this->assertSame($example['gross'], $values['gross_pay']);
-            $this->assertSame(round($example['gross'] - $values['total_deductions'], 2), $values['net_pay']);
+            $this->assertSame($example['gross'], $values['net_pay']);
         }
     }
 
     public function test_run_creates_payslips_for_active_employees_only_and_skips_open_attendance(): void
     {
-        $treasurer = $this->user(User::TREASURER);
+        $financeManager = $this->user(User::FINANCE_MANAGER);
         $active = $this->employee();
         $inactive = $this->employee(['first_name' => 'Inactive', 'status' => 'Resigned']);
         Attendance::create(['employee_id' => $active->employee_id, 'work_date' => '2026-11-01', 'time_in' => '08:00', 'time_out' => '16:00', 'overtime_hours' => 0]);
         Attendance::create(['employee_id' => $active->employee_id, 'work_date' => '2026-11-02', 'time_in' => '08:00', 'time_out' => null, 'overtime_hours' => 0]);
 
-        $payroll = app(PayrollService::class)->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-30'), $treasurer);
+        $payroll = app(PayrollService::class)->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-30'), $financeManager);
 
         $this->assertCount(1, $payroll->payslips);
         $this->assertSame($active->employee_id, $payroll->payslips->first()->employee_id);
@@ -80,28 +81,53 @@ class PayrollManagementTest extends TestCase
         $this->assertNotSame($inactive->employee_id, $payroll->payslips->first()->employee_id);
     }
 
+    public function test_run_payroll_uses_the_selected_cutoff_period(): void
+    {
+        $financeManager = $this->user(User::FINANCE_MANAGER);
+
+        $this->actingAs($financeManager)->get(route('payrolls.create'))->assertOk();
+
+        $this->actingAs($financeManager)->post(route('payrolls.store'), [
+            'month' => '2026-11',
+            'cutoff' => 'first',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $first = Payroll::whereDate('period_start', '2026-11-01')->firstOrFail();
+        $this->assertSame('2026-11-15', $first->period_end->toDateString());
+        $this->assertSame('1st–15th cutoff', $first->cutoff_label);
+
+        $this->actingAs($financeManager)->post(route('payrolls.store'), [
+            'month' => '2026-11',
+            'cutoff' => 'second',
+        ])->assertRedirect();
+
+        $second = Payroll::whereDate('period_start', '2026-11-16')->firstOrFail();
+        $this->assertSame('2026-11-30', $second->period_end->toDateString());
+        $this->assertSame('16th–End cutoff', $second->cutoff_label);
+    }
+
     public function test_overlapping_and_identical_payroll_periods_are_refused(): void
     {
-        $treasurer = $this->user(User::TREASURER);
+        $financeManager = $this->user(User::FINANCE_MANAGER);
         $service = app(PayrollService::class);
-        $service->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-15'), $treasurer);
+        $service->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-15'), $financeManager);
 
         try {
-            $service->run(Carbon::parse('2026-11-15'), Carbon::parse('2026-11-30'), $treasurer);
+            $service->run(Carbon::parse('2026-11-15'), Carbon::parse('2026-11-30'), $financeManager);
             $this->fail('An overlapping payroll period was created.');
         } catch (ValidationException) {
             $this->assertDatabaseCount('payrolls', 1);
         }
 
-        $service->run(Carbon::parse('2026-12-01'), Carbon::parse('2026-12-15'), $treasurer);
+        $service->run(Carbon::parse('2026-12-01'), Carbon::parse('2026-12-15'), $financeManager);
 
         $this->expectException(ValidationException::class);
-        $service->run(Carbon::parse('2026-12-01'), Carbon::parse('2026-12-15'), $treasurer);
+        $service->run(Carbon::parse('2026-12-01'), Carbon::parse('2026-12-15'), $financeManager);
     }
 
     public function test_finalize_creates_one_expense_and_final_payroll_cannot_change_or_delete(): void
     {
-        $treasurer = $this->user(User::TREASURER);
+        $financeManager = $this->user(User::FINANCE_MANAGER);
         $employee = $this->employee();
         Attendance::create([
             'employee_id' => $employee->employee_id,
@@ -110,7 +136,7 @@ class PayrollManagementTest extends TestCase
             'time_out' => '16:00',
             'overtime_hours' => 0,
         ]);
-        $payroll = app(PayrollService::class)->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-15'), $treasurer);
+        $payroll = app(PayrollService::class)->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-15'), $financeManager);
         $service = app(PayrollService::class);
 
         $service->finalize($payroll);
@@ -130,7 +156,32 @@ class PayrollManagementTest extends TestCase
         $service->deleteDraft($payroll->fresh());
     }
 
-    public function test_roles_allow_only_treasurer_to_run_and_finalize_while_president_can_view(): void
+    public function test_payslips_can_be_viewed_and_printed_per_employee(): void
+    {
+        $financeManager = $this->user(User::FINANCE_MANAGER);
+        $employee = $this->employee();
+        Attendance::create([
+            'employee_id' => $employee->employee_id,
+            'work_date' => '2026-11-01',
+            'time_in' => '08:00',
+            'time_out' => '16:00',
+            'overtime_hours' => 0,
+        ]);
+        $payroll = app(PayrollService::class)->run(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-15'), $financeManager);
+        $payslip = $payroll->payslips()->firstOrFail();
+
+        $this->actingAs($financeManager)->get(route('payrolls.payslips', $payroll))
+            ->assertOk()
+            ->assertSee($employee->full_name)
+            ->assertSee('Print all payslips');
+
+        $this->actingAs($financeManager)->get(route('payrolls.payslip', [$payroll, $payslip]))
+            ->assertOk()
+            ->assertSee($employee->full_name)
+            ->assertSee('Print payslip');
+    }
+
+    public function test_roles_allow_only_finance_manager_to_run_and_finalize_while_president_can_view(): void
     {
         $president = $this->user(User::PRESIDENT);
         $employee = $this->user(User::EMPLOYEE);

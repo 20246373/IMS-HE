@@ -100,9 +100,9 @@ class RouteSmokeTest extends TestCase
         $po = PurchaseOrder::create(['supplier_id' => $supplier->supplier_id, 'order_date' => today(), 'status' => 'Pending']);
         $po->items()->create(['product_id' => $product->product_id, 'quantity' => 5, 'unit_cost' => 100, 'subtotal' => 500]);
 
-        $treasurer = User::where('role', User::TREASURER)->firstOrFail();
+        $financeManager = User::where('role', User::FINANCE_MANAGER)->firstOrFail();
         $employee = Employee::firstOrFail();
-        $payroll = Payroll::create(['period_start' => today()->subWeek(), 'period_end' => today(), 'processed_by' => $treasurer->user_id, 'status' => 'Draft']);
+        $payroll = Payroll::create(['period_start' => today()->subWeek(), 'period_end' => today(), 'processed_by' => $financeManager->user_id, 'status' => 'Draft']);
         $payslip = Payslip::create(['payroll_id' => $payroll->payroll_id, 'employee_id' => $employee->employee_id, 'days_worked' => 5, 'gross_pay' => 3000, 'net_pay' => 3000]);
 
         AuditLog::recordByCustomer('Placed', 'invoices', $order->invoice_id, $customer->customer_id);

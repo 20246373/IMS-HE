@@ -52,7 +52,7 @@
      <a class="btn" href="{{ route('users.edit', $u) }}">Edit</a>
      @if($u->isLocked())
       <form method="POST" action="{{ route('users.unlock', $u) }}">@csrf<button>Unlock</button></form>
-     @elseif(!$u->is(auth()->user()))
+     @elseif(!$u->is(auth()->user()) && !$u->hasRole(\App\Models\User::PRESIDENT))
       <form method="POST" action="{{ route('users.lock', $u) }}">@csrf<button class="danger">Lock</button></form>
      @endif
      @if(!$u->is(auth()->user()))

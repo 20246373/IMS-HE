@@ -37,7 +37,7 @@ class EditableValuesTest extends TestCase
     public function test_supplier_add_and_edit_are_pop_ups_that_reopen_with_errors(): void
     {
         $supplier = $this->supplier();
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
         $modal = 'edit-supplier-'.$supplier->supplier_id;
 
         $list = $this->actingAs($clerk)->get(route('suppliers.index'))->assertOk()
@@ -57,7 +57,7 @@ class EditableValuesTest extends TestCase
     public function test_supplier_update_ignores_a_tampered_supplier_name(): void
     {
         $supplier = $this->supplier();
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)->put(route('suppliers.update', $supplier), [
             'supplier_name' => 'Renamed Supply',
@@ -85,7 +85,7 @@ class EditableValuesTest extends TestCase
             'order_date' => today(),
             'status' => 'Pending',
         ]);
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)
             ->patch(route('purchase-orders.cancel', $purchaseOrder))
@@ -103,7 +103,7 @@ class EditableValuesTest extends TestCase
             'order_date' => today(),
             'status' => 'Delivered',
         ]);
-        $clerk = $this->staff(User::INVENTORY_CLERK);
+        $clerk = $this->staff(User::PROCUREMENT_CLERK);
 
         $this->actingAs($clerk)
             ->patch(route('purchase-orders.cancel', $purchaseOrder))

@@ -19,11 +19,11 @@ return new class extends Migration
             'employees.manage', 'payroll.view', 'ledger.view', 'reports.sales', 'reports.inventory', 'reports.procurement', 'reports.financial',
             'exports.inventory', 'exports.suppliers', 'exports.sales', 'exports.payroll', 'exports.customers',
         ],
-        'Treasurer' => [
+        'Finance Manager' => [
             'attendance.manage', 'employees.manage', 'payroll.view', 'payroll.run', 'ledger.view', 'ledger.record',
             'reports.sales', 'reports.financial', 'exports.sales', 'exports.payroll',
         ],
-        'Inventory Clerk' => [
+        'Procurement Clerk' => [
             'inventory.manage', 'suppliers.manage', 'procurement.manage', 'reports.inventory', 'reports.procurement', 'exports.inventory',
         ],
         'Store Supervisor' => [
@@ -37,8 +37,8 @@ return new class extends Migration
     private const DESCRIPTIONS = [
         'Administrator' => 'Manages user accounts, roles and the audit log.',
         'President' => 'Oversees the whole business.',
-        'Treasurer' => 'Handles payroll, the ledger and financial reports.',
-        'Inventory Clerk' => 'Keeps products, stock and purchasing up to date.',
+        'Finance Manager' => 'Handles payroll, the ledger and financial reports.',
+        'Procurement Clerk' => 'Keeps products, stock and purchasing up to date.',
         'Store Supervisor' => 'Runs the store floor, sales and attendance.',
         'Employee' => 'Works the counter and handles online orders.',
     ];
