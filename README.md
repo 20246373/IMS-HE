@@ -38,7 +38,7 @@ You need PHP 8.3 or newer, [Composer](https://getcomposer.org/), and MySQL. XAMP
 | Administrator | admin@example.com |
 | President | president@example.com |
 | Treasurer -> Finance Manager | finance.manager@example.com |
-| Inventory Clerk | clerk@example.com |
+| Inventory Clerk -> Procurement Clerk | procurement.clerk@example.com |
 | Store Supervisor | supervisor@example.com |
 | Employee | employee@example.com |
 | Unassigned (waiting for a role) | newhire@example.com |
