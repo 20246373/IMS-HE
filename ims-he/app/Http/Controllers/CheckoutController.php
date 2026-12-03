@@ -6,6 +6,7 @@ use App\Models\CartItem;
 use App\Models\Customer;
 use App\Services\CartService;
 use App\Services\CheckoutService;
+use App\Support\DeliveryArea;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,8 +30,8 @@ class CheckoutController extends Controller
         'contact_number.regex' => 'Contact number may only contain digits.',
         'payment_method.in' => 'Please choose a valid payment method.',
         'fulfillment.in' => 'Please choose pickup or delivery.',
-        'new_address.required_without' => 'Select a saved delivery address or enter a new one.',
-        'address.required' => 'Enter a delivery address, or choose Pick up at store.',
+        'street.required' => 'Enter your house no. / street / purok, or choose Pick up at store.',
+        'barangay.required' => 'Select your barangay, or choose Pick up at store.',
         'pickup_date.required' => 'Choose the day you will pick up your order.',
         'pickup_date.after_or_equal' => 'The pickup day cannot be in the past.',
         'pickup_date.before_or_equal' => 'Pickup can be booked up to :days days ahead.',
@@ -77,7 +78,7 @@ class CheckoutController extends Controller
             self::MESSAGES,
         )['fulfillment'];
         $missing = $this->missingDetails($customer);
-        $request->merge(['new_address' => $request->input('new_address', $request->input('address', $customer->address))]);
+        $usingNewAddress = $fulfillment === 'Delivery' && ! $request->filled('address_id');
 
         // Pickup needs a day and an hourly time slot within the booking window; Delivery does not.
         $pickupRules = $fulfillment === 'Pickup' ? [
@@ -90,10 +91,11 @@ class CheckoutController extends Controller
             + $pickupRules
             + ['payment_method' => ['required', Rule::in(CheckoutService::PAYMENT_METHODS)]];
         if ($fulfillment === 'Delivery') {
-            $rules += [
-                'address_id' => ['nullable', 'integer'],
-                'new_address' => ['nullable', 'required_without:address_id', 'string', 'max:100'],
-            ];
+            $rules += ['address_id' => ['nullable', 'integer']];
+            // No saved address picked: the customer fills in the Region > Province > City > Barangay form (Cordon, Isabela only).
+            if ($usingNewAddress) {
+                $rules += DeliveryArea::rules($request);
+            }
         }
         $data = $request->validate($rules, str_replace(':days', (string) $this->pickupDaysAhead(), self::MESSAGES));
 
@@ -103,14 +105,17 @@ class CheckoutController extends Controller
             ->mapWithKeys(fn ($field) => [$field => $data[$field] ?? $customer->{$field}])
             ->all();
 
+        $newAddress = $usingNewAddress ? DeliveryArea::fields($data) : null;
+
         $invoice = $this->checkout->placeOrder(
             $customer,
             $details,
             $data['payment_method'],
             $fulfillment,
             isset($data['address_id']) ? (int) $data['address_id'] : null,
-            $data['new_address'] ?? null,
+            $newAddress['address'] ?? null,
             $pickupAt,
+            $newAddress ? \Illuminate\Support\Arr::except($newAddress, 'address') : [],
         );
 
         // Stock deduction can flash a staff-only low-stock/reorder warning (ProcurementService); customers must not see it.

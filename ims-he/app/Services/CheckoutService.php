@@ -40,12 +40,13 @@ class CheckoutService
         ?int $deliveryAddressId = null,
         ?string $newDeliveryAddress = null,
        ?CarbonInterface $pickupAt = null,
+        array $newAddressParts = [],             // street, barangay, city, province, region of a new delivery address
     ): Invoice
     {
         $newDeliveryAddress ??= isset($details['address']) ? (string) $details['address'] : null;
         unset($details['address']);
 
-       return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress, $pickupAt) {
+       return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress, $pickupAt, $newAddressParts) {
             $cart = $this->carts->cartFor($customer);
             $items = $cart->items()->with('product')->get();
 
@@ -91,7 +92,7 @@ class CheckoutService
                     $deliveryAddress = $lockedCustomer->addresses()->create([
                         'address' => $addressText,
                         'is_default' => ! $hasDefault,
-                    ]);
+                    ] + $newAddressParts);
                     if (! $hasDefault) {
                         $lockedCustomer->update(['address' => $addressText]);
                     }

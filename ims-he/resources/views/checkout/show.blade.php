@@ -109,7 +109,7 @@
                     </select>
                     @error('address_id')<p class="field-error">{{ $message }}</p>@enderror
                     <div id="new-delivery-address" style="margin-top:.75rem;">
-                        <x-field label="New delivery address" name="new_address" :value="old('new_address', $customer->address)" maxlength="100" autocomplete="street-address" />
+                        <x-address-picker uid="checkout" :use-old="true" />
                     </div>
                 </div>
             </div>
@@ -236,7 +236,7 @@
    if (addressSelect && newAddress) {
     var useNewAddress = addressSelect.value === '';
     newAddress.hidden = !useNewAddress;
-    newAddress.querySelectorAll('input').forEach(function (input) { input.disabled = choice !== 'Delivery' || !useNewAddress; });
+    newAddress.querySelectorAll('input, select').forEach(function (input) { input.disabled = choice !== 'Delivery' || !useNewAddress; });
    }
    var total = currentTotal();
    document.getElementById('checkout-total').textContent = peso(total);
@@ -265,7 +265,12 @@
    document.getElementById('confirm-where-label').textContent = delivery ? 'Deliver to' : 'Pickup';
    var address = addressSelect && addressSelect.value
     ? addressSelect.options[addressSelect.selectedIndex].text
-    : (form.querySelector('input[name=new_address]') || {}).value || @json((string) $customer->address);
+    : [
+       (form.querySelector('input[name=street]') || {}).value,
+       'Brgy. ' + (form.querySelector('select[name=barangay]') || {}).value,
+       (form.querySelector('select[name=city]') || {}).value,
+       (form.querySelector('select[name=province]') || {}).value
+      ].join(', ');
    document.getElementById('confirm-where').textContent = delivery
     ? address
     : selectedText('pickup_date') + ', ' + selectedText('pickup_time');

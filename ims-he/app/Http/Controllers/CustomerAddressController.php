@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Invoice;
+use App\Support\DeliveryArea;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,18 +26,16 @@ class CustomerAddressController extends Controller
     {
         $data = $request->validate([
             'label' => ['nullable', 'string', 'max:50'],
-            'address' => ['required', 'string', 'max:100'],
             'is_default' => ['sometimes', 'boolean'],
-        ]);
+        ] + DeliveryArea::rules($request));
         $customerId = (int) $request->user('customer')->customer_id;
 
         DB::transaction(function () use ($data, $customerId): void {
             $customer = Customer::whereKey($customerId)->lockForUpdate()->firstOrFail();
             $address = $customer->addresses()->create([
                 'label' => $data['label'] ?? null,
-                'address' => trim($data['address']),
                 'is_default' => false,
-            ]);
+            ] + DeliveryArea::fields($data));
 
             if (($data['is_default'] ?? false) || ! $customer->addresses()->where('is_default', true)->exists()) {
                 $this->makeDefault($customer, $address);
@@ -52,9 +51,8 @@ class CustomerAddressController extends Controller
     {
         $data = $request->validate([
             'label' => ['nullable', 'string', 'max:50'],
-            'address' => ['required', 'string', 'max:100'],
             'is_default' => ['sometimes', 'boolean'],
-        ]);
+        ] + DeliveryArea::rules($request));
         $customerId = (int) $request->user('customer')->customer_id;
 
         DB::transaction(function () use ($data, $customerId, $address): void {
@@ -63,9 +61,8 @@ class CustomerAddressController extends Controller
             $wasDefault = $address->is_default;
             $address->update([
                 'label' => $data['label'] ?? null,
-                'address' => trim($data['address']),
                 'is_default' => false,
-            ]);
+            ] + DeliveryArea::fields($data));
 
             if (($data['is_default'] ?? false) || $wasDefault) {
                 $replacement = ($data['is_default'] ?? false)
