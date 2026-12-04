@@ -4,9 +4,6 @@
 
 @section('content')
 <div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem;">
-    @if(session('status'))
-        <x-alert type="success" title="Saved">{{ session('status') }}</x-alert>
-    @endif
     @if($errors->any())
         <div class="alert alert-error" role="alert">
             <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>

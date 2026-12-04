@@ -19,9 +19,11 @@
  </div>
  @if($product->isInStock())
   {{-- Guests are sent to login by auth:customer, same as the product page (UC19 includes UC01). --}}
-  <form method="POST" action="{{ route('customer.cart.add', $product) }}">@csrf
+  {{-- data-cart-add: adds in the background (layout script) and shows the small "added" toast, same as the product page. --}}
+  <form method="POST" action="{{ route('customer.cart.add', $product) }}" data-cart-add>@csrf
    <input type="hidden" name="quantity" value="1">
    <button class="product-add" type="submit">Add to Cart</button>
+   <p class="cart-add-error" hidden></p>
   </form>
  @endif
 </div>

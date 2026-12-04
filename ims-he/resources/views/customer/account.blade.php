@@ -5,13 +5,6 @@
 @section('content')
 <div style="max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem;">
 
-    {{-- Status Flash Alert --}}
-    @if (session('status'))
-        <x-alert type="success" title="Success">
-            {{ session('status') }}
-        </x-alert>
-    @endif
-
     {{-- Validation Errors Banner --}}
     @if ($errors->any())
         <div style="background: #fee2e2; border: 1px solid #fca5a5; padding: 1rem; border-radius: 8px; color: #991b1b;">

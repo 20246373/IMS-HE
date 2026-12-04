@@ -48,13 +48,30 @@ class CheckoutTest extends TestCase
         app(CartService::class)->add($customer, $product, $qty);
     }
 
+    // The delivery address form: Region > Province > City > Barangay dropdowns plus the street. We only deliver in Cordon, Isabela.
+    private function areaFields(array $overrides = []): array
+    {
+        return array_merge([
+            'street' => 'Purok 3', 'region' => 'Region II (Cagayan Valley)',
+            'province' => 'Isabela', 'city' => 'Cordon', 'barangay' => 'Wigan',
+        ], $overrides);
+    }
+
+    // What the area fields above are saved as: the one-line address shown on orders and receipts.
+    private const WIGAN = 'Purok 3, Brgy. Wigan, Cordon, Isabela';
+
+    private function savedAddress(Customer $customer, bool $default = true): \App\Models\CustomerAddress
+    {
+        return $customer->addresses()->create(['address' => self::WIGAN, 'is_default' => $default] + $this->areaFields());
+    }
+
     private function details(array $overrides = []): array
     {
         return array_merge([
             'first_name' => 'Juan', 'last_name' => 'Cruz', 'contact_number' => '09171234567',
-            'address' => 'Baguio City', 'payment_method' => 'Cash', 'fulfillment' => 'Delivery',
+            'payment_method' => 'Cash', 'fulfillment' => 'Delivery',
             'pickup_date' => today()->addDay()->toDateString(), 'pickup_time' => '10:00',      // only used for Pickup
-        ], $overrides);
+        ], $this->areaFields(), $overrides);
     }
 
     public function test_guests_must_log_in_first(): void
@@ -149,7 +166,11 @@ class CheckoutTest extends TestCase
 
         $customer->refresh();
         $this->assertSame('Juan', $customer->first_name);
-        $this->assertSame('Baguio City', $customer->address);
+        $this->assertSame(self::WIGAN, $customer->address);
+        $this->assertDatabaseHas('customer_addresses', [
+            'customer_id' => $customer->customer_id, 'street' => 'Purok 3', 'barangay' => 'Wigan', 'city' => 'Cordon',
+            'province' => 'Isabela', 'region' => 'Region II (Cagayan Valley)', 'address' => self::WIGAN,
+        ]);
     }
 
     public function test_the_customer_lands_on_the_order_confirmation(): void
@@ -171,8 +192,8 @@ class CheckoutTest extends TestCase
         $product = $this->product();
         $this->inCart($customer, $product, 2);
 
-        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['address' => '', 'contact_number' => 'abc', 'payment_method' => 'Bitcoin']))
-            ->assertSessionHasErrors(['new_address', 'contact_number', 'payment_method']);
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['street' => '', 'barangay' => '', 'contact_number' => 'abc', 'payment_method' => 'Bitcoin']))
+            ->assertSessionHasErrors(['street', 'barangay', 'contact_number', 'payment_method']);
 
         $this->assertDatabaseCount('invoices', 0);
         $this->assertSame(10, (int) $product->fresh()->stock_quantity);
@@ -326,24 +347,27 @@ class CheckoutTest extends TestCase
             ->assertDontSee('All fields are required')
             ->assertSee('name="first_name"', false)->assertSee('name="last_name"', false)
             ->assertSee('name="contact_number"', false)->assertSee('name="address_id"', false)
-            ->assertSee('name="new_address"', false);
+            ->assertSee('name="street"', false)->assertSee('name="barangay"', false)
+            ->assertSee('Wigan');          // the address form carries Cordon's barangay list (and nothing outside Cordon)
     }
 
     public function test_customer_with_a_complete_profile_is_not_asked_again(): void
     {
         $customer = $this->customer();
-        $customer->update(['first_name' => 'Maria', 'last_name' => 'Santos', 'contact_number' => '09170000000', 'address' => 'La Trinidad']);
+        $customer->update(['first_name' => 'Maria', 'last_name' => 'Santos', 'contact_number' => '09170000000']);
+        $saved = $this->savedAddress($customer);
         $this->inCart($customer, $this->product(), 1);
 
         $this->actingAs($customer, 'customer')->get(route('customer.checkout.show'))->assertOk()
-            ->assertSee('Name:')->assertSee('Maria Santos')->assertSee('La Trinidad')
+            ->assertSee('Name:')->assertSee('Maria Santos')->assertSee(self::WIGAN)
             ->assertDontSee('name="first_name"', false)->assertDontSee('name="address"', false);
 
-        // Only the payment method is sent; the saved details are used and left unchanged.
-        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash'])
+        // Only the payment method and the chosen saved address are sent; the saved details are used and left unchanged.
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash', 'address_id' => $saved->address_id])
             ->assertSessionHasNoErrors();
         $this->assertDatabaseCount('invoices', 1);
-        $this->assertSame('La Trinidad', $customer->fresh()->address);
+        $this->assertSame(self::WIGAN, Invoice::firstOrFail()->delivery_address);
+        $this->assertDatabaseCount('customer_addresses', 1);        // the saved address was reused, not copied
     }
 
     public function test_checkout_requires_correction_of_a_saved_short_contact_number(): void
@@ -351,18 +375,19 @@ class CheckoutTest extends TestCase
         $customer = $this->customer();
         $customer->update([
             'first_name' => 'Juan', 'last_name' => 'Cruz',
-            'contact_number' => '123', 'address' => 'Baguio City',
+            'contact_number' => '123',
         ]);
+        $saved = $this->savedAddress($customer);
         $this->inCart($customer, $this->product(), 1);
         $this->actingAs($customer, 'customer');
 
         $this->get(route('customer.checkout.show'))->assertOk()->assertSee('name="contact_number"', false);
-        $this->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash'])
+        $this->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash', 'address_id' => $saved->address_id])
             ->assertSessionHasErrors('contact_number');
         $this->assertDatabaseCount('invoices', 0);
 
         $this->post(route('customer.checkout.store'), [
-            'fulfillment' => 'Delivery', 'payment_method' => 'Cash', 'contact_number' => '0123456',
+            'fulfillment' => 'Delivery', 'payment_method' => 'Cash', 'contact_number' => '0123456', 'address_id' => $saved->address_id,
         ])->assertRedirect(route('customer.orders.confirmation', Invoice::firstOrFail()));
         $this->assertSame('0123456', $customer->fresh()->contact_number);
     }
@@ -375,21 +400,21 @@ class CheckoutTest extends TestCase
 
         $this->actingAs($customer, 'customer')->get(route('customer.checkout.show'))
             ->assertDontSee('name="first_name"', false)->assertSee('name="contact_number"', false)
-            ->assertSee('name="address_id"', false)->assertSee('name="new_address"', false);
+            ->assertSee('name="address_id"', false)->assertSee('name="street"', false)->assertSee('name="barangay"', false);
 
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), ['fulfillment' => 'Delivery', 'payment_method' => 'Cash'])
-            ->assertSessionHasErrors(['contact_number', 'new_address'])->assertSessionDoesntHaveErrors('first_name');
+            ->assertSessionHasErrors(['contact_number', 'street', 'barangay'])->assertSessionDoesntHaveErrors('first_name');
         $this->assertDatabaseCount('invoices', 0);
 
         // A name sent for a field that is already saved is ignored.
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), [
-            'fulfillment' => 'Delivery', 'first_name' => 'Hacked', 'contact_number' => '09171112222', 'address' => 'Baguio City', 'payment_method' => 'GCash',
-        ])->assertSessionHasNoErrors();
+            'fulfillment' => 'Delivery', 'first_name' => 'Hacked', 'contact_number' => '09171112222', 'payment_method' => 'GCash',
+        ] + $this->areaFields())->assertSessionHasNoErrors();
 
         $customer->refresh();
         $this->assertSame('Maria', $customer->first_name);
         $this->assertSame('09171112222', $customer->contact_number);
-        $this->assertSame('Baguio City', $customer->address);
+        $this->assertSame(self::WIGAN, $customer->address);
     }
 
     public function test_guest_is_returned_to_checkout_after_logging_in(): void
@@ -475,7 +500,7 @@ class CheckoutTest extends TestCase
             ->assertSee('value="Pickup" checked', false)
             ->assertSee('data-show-for="Delivery"', false);
 
-        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'address' => '']))
+        $this->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Pickup', 'street' => '', 'barangay' => '']))
             ->assertSessionHasNoErrors();
 
         $invoice = Invoice::firstOrFail();
@@ -492,20 +517,32 @@ class CheckoutTest extends TestCase
         $customer = $this->customer();
         $this->inCart($customer, $this->product(), 1);
 
-        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['address' => '']))
-            ->assertSessionHasErrors(['address' => 'Enter a delivery address, or choose Pick up at store.']);
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['street' => '', 'barangay' => '']))
+            ->assertSessionHasErrors([
+                'street' => 'Enter your house no. / street / purok, or choose Pick up at store.',
+                'barangay' => 'Select your barangay, or choose Pick up at store.',
+            ]);
         $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['fulfillment' => 'Shipping']))
             ->assertSessionHasErrors('fulfillment');
         $this->assertDatabaseCount('invoices', 0);
 
-        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['address' => 'Session Road, Baguio']))
+        // We only deliver within Cordon, Isabela: another town, a barangay that is not in Cordon or another province is refused.
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['city' => 'Ilagan', 'barangay' => 'Alibagu']))
+            ->assertSessionHasErrors(['barangay' => config('delivery.message')]);
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['barangay' => 'Not A Barangay']))
+            ->assertSessionHasErrors(['barangay' => config('delivery.message')]);
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['province' => 'Benguet']))
+            ->assertSessionHasErrors(['barangay' => config('delivery.message')]);
+        $this->assertDatabaseCount('invoices', 0);
+
+        $this->actingAs($customer, 'customer')->post(route('customer.checkout.store'), $this->details(['street' => 'Session Road']))
             ->assertSessionHasNoErrors();
         $invoice = Invoice::firstOrFail();
         $this->assertSame('Delivery', $invoice->fulfillment);
 
         $staff = User::create(['email' => 'supervisor-x@example.com', 'password' => 'secret123', 'role' => User::STORE_SUPERVISOR, 'status' => User::STATUS_ACTIVE]);
         $this->actingAs($staff, 'web')->get(route('online-orders.show', $invoice))->assertOk()
-            ->assertSee('Delivery')->assertSee('Deliver to: Session Road, Baguio');
+            ->assertSee('Delivery')->assertSee('Deliver to: Session Road, Brgy. Wigan, Cordon, Isabela');
     }
 
     // Defense revisions: delivery fee, pickup schedule, payment methods, VAT, confirmation and the empty-cart badge.
@@ -676,6 +713,7 @@ class CheckoutTest extends TestCase
         $this->actingAs($customer, 'customer')->get(route('catalog.index'))->assertOk()->assertSee('id="cart-count" hidden', false);
 
         $this->inCart($customer, $this->product(), 2);
+        $customer->unsetRelation('cart');       // the first request cached "no cart" on this same user object; a real visitor gets a fresh one each request
         $this->actingAs($customer, 'customer')->get(route('catalog.index'))->assertOk()->assertDontSee('id="cart-count" hidden', false);
     }
 }

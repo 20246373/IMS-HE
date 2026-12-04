@@ -219,6 +219,20 @@
  .cart-toast{position:fixed;z-index:50;left:50%;bottom:1.5rem;transform:translate(-50%,1rem);max-width:calc(100% - 2rem);box-sizing:border-box;padding:.7rem 1.1rem;border-radius:10px;background:#0f1f33;color:#fff;font-size:.92rem;box-shadow:0 12px 30px -10px #0f1f3399;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease}
  .cart-toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
  .cart-toast a{color:#9fc3f0;margin-left:.6rem;font-weight:600}
+ /* Success / warning pop-up (auto-closes) */
+ .flash-modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(15,31,51,.45);animation:flash-in .2s ease}
+ .flash-modal.hide{opacity:0;transition:opacity .25s ease;pointer-events:none}
+ .flash-modal-box{width:100%;max-width:380px;box-sizing:border-box;padding:1.5rem 1.75rem 1.25rem;border-radius:14px;background:#fff;text-align:center;box-shadow:0 24px 60px -20px #0f1f33aa;animation:flash-pop .22s ease}
+ .flash-modal-row + .flash-modal-row{margin-top:1rem;padding-top:1rem;border-top:1px solid #eef0f3}
+ .flash-modal-icon{display:inline-flex;align-items:center;justify-content:center;width:3rem;height:3rem;margin-bottom:.6rem;border-radius:50%}
+ .flash-modal-icon svg{width:1.5rem;height:1.5rem}
+ .flash-success .flash-modal-icon{background:#e8f7ed;color:#176b35}
+ .flash-warning .flash-modal-icon{background:#fff5d8;color:#785b00}
+ .flash-modal-row strong{display:block;font-size:1.1rem;margin-bottom:.2rem}
+ .flash-modal-row p{margin:0;color:#4b5563}
+ .flash-modal-close{margin-top:1.1rem;padding:.45rem 1.5rem}
+ @keyframes flash-in{from{opacity:0}to{opacity:1}}
+ @keyframes flash-pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
  .field-hint{margin-top:.25rem;color:#777;font-size:.82rem}
  .password-wrap{position:relative} .password-wrap input{padding-right:2.4rem}
  .password-toggle{position:absolute;top:0;right:0;height:100%;width:2.4rem;padding:0;background:transparent;border:0;color:#666;display:flex;align-items:center;justify-content:center}
@@ -630,8 +644,7 @@
    @hasSection('page-actions')<div class="page-actions no-print">@yield('page-actions')</div>@endif
   </div>
  @endif
- @if(session('status'))<x-alert type="success" title="Success">{{ session('status') }}</x-alert>@endif
- @if(session('warning'))<x-alert type="warning" title="Warning">{{ session('warning') }}</x-alert>@endif
+ {{-- Success / warning messages now show in the pop-up modal near the bottom of this file. --}}
  @if($errors->any())
   <x-alert type="error" title="Please correct the following">
    <ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
@@ -785,6 +798,46 @@
   });
  })();
 </script>
+@php
+ $flashes = array_filter(['success' => session('status'), 'warning' => session('warning')]);
+@endphp
+@if($flashes)
+<div class="flash-modal" id="flash-modal" role="alertdialog" aria-modal="true" aria-live="assertive">
+ <div class="flash-modal-box">
+  @foreach($flashes as $type => $message)
+   <div class="flash-modal-row flash-{{ $type }}">
+    <span class="flash-modal-icon" aria-hidden="true">
+     @if($type === 'success')
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 4 4L19 6"/></svg>
+     @else
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4m0 3h.01"/></svg>
+     @endif
+    </span>
+    <strong>{{ $type === 'success' ? 'Success' : 'Warning' }}</strong>
+    <p>{{ $message }}</p>
+   </div>
+  @endforeach
+  <button type="button" class="flash-modal-close" id="flash-modal-close">OK</button>
+ </div>
+</div>
+<script>
+ (function () {
+  var modal = document.getElementById('flash-modal');
+  var timer;
+  function close() {
+   clearTimeout(timer);
+   modal.classList.add('hide');
+   setTimeout(function () { modal.remove(); }, 300);
+   document.removeEventListener('keydown', onKey);
+  }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+  document.getElementById('flash-modal-close').addEventListener('click', close);
+  modal.addEventListener('click', function (e) { if (e.target === modal) close(); });   // click outside the box
+  document.addEventListener('keydown', onKey);
+  timer = setTimeout(close, {{ isset($flashes['warning']) ? 6000 : 3000 }});            // closes by itself
+ })();
+</script>
+@endif
 @stack('scripts')
 </body>
 </html>
