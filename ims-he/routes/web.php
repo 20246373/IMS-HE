@@ -134,6 +134,8 @@ Route::name('customer.')->group(function () {
 Route::middleware(['auth:web', 'president.readonly', 'permission'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/employee/profile', [EmployeeController::class, 'myProfile'])->name('employee.profile');
+    Route::get('/employee/profile/edit', [EmployeeController::class, 'editMyProfile'])->name('employee.profile.edit');
+    Route::put('/employee/profile', [EmployeeController::class, 'updateMyProfile'])->name('employee.profile.update');
 
     Route::middleware('permission:suppliers.manage')->group(function () {
         Route::resource('suppliers', SupplierController::class)->only(['index', 'store', 'update']);   // add and edit happen in pop-ups
