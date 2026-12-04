@@ -42,6 +42,22 @@
   <tr class="cart-total-row"><th colspan="3">Total</th><th>{{ money($invoice->total_amount) }}</th></tr>
  </table>
 
+ @if($invoice->issues->isNotEmpty())
+  <h3>Problem reports</h3>
+  <table class="cart-table">
+   <tr><th>Report</th><th>Item</th><th>Problem</th><th>Asked for</th><th>Status</th></tr>
+   @foreach($invoice->issues as $issue)
+    <tr>
+     <td><a href="{{ route('order-issues.show', $issue) }}">#{{ $issue->issue_id }}</a></td>
+     <td>{{ $issue->item->product->product_name }} &times; {{ $issue->quantity }}</td>
+     <td>{{ $issue->reason }}</td>
+     <td>{{ $issue->resolution }}</td>
+     <td>@include('orders._issue-status', ['status' => $issue->status])</td>
+    </tr>
+   @endforeach
+  </table>
+ @endif
+
  @if($invoice->status === 'Pending' && ! auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
   <form method="POST" action="{{ route('online-orders.complete', $invoice) }}" id="complete-order">@csrf @method('PATCH')
    @if($invoice->payment?->payment_method === 'GCash')

@@ -29,7 +29,7 @@ class OrderController extends Controller
     {
         $this->authorizeOwner($request, $invoice);
 
-        return view('orders.show', ['invoice' => $invoice->load('items.product', 'payment', 'customer')]);
+        return view('orders.show', ['invoice' => $invoice->load('items.product', 'items.issues', 'payment', 'customer', 'reviews', 'issues.item.product')]);
     }
 
     public function confirmation(Request $request, Invoice $invoice)

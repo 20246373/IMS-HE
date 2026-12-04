@@ -106,6 +106,63 @@
         @endif
     </div>
 
+    {{-- After the order is Completed: rate each product and report problems (not printed with the receipt) --}}
+    @if($invoice->isReceived())
+        @php
+            $reviewed = $invoice->reviews->keyBy('product_id');
+            $canReport = $invoice->items->contains(fn ($line) => $line->reportableQuantity() > 0);
+        @endphp
+        <div class="no-print" style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e5e7eb;">
+            <h3 style="margin: 0 0 0.75rem 0; color: #1f3a5f;">Rate your items</h3>
+            @foreach($invoice->items as $line)
+                @php $review = $reviewed->get($line->product_id); @endphp
+                <div style="padding: 0.75rem 0; border-bottom: 1px solid #f1f5f9;">
+                    <strong>{{ $line->product->product_name }}</strong>
+                    @if($review)
+                        <div>@include('partials.stars', ['rating' => $review->rating])</div>
+                        @if($review->comment)<p style="margin: 0.25rem 0 0 0; color: #374151;">{!! nl2br(e($review->comment)) !!}</p>@endif
+                    @else
+                        <form method="POST" action="{{ route('customer.reviews.store', $invoice) }}" style="margin-top: 0.35rem;">
+                            @csrf
+                            <input type="hidden" name="product_id" value="{{ $line->product_id }}">
+                            <div class="star-input" role="radiogroup" aria-label="Rating for {{ $line->product->product_name }}">
+                                @for($star = 5; $star >= 1; $star--)
+                                    <input type="radio" id="rating-{{ $line->product_id }}-{{ $star }}" name="rating" value="{{ $star }}" required @checked((int) old('rating') === $star && (int) old('product_id') === (int) $line->product_id)>
+                                    <label for="rating-{{ $line->product_id }}-{{ $star }}" title="{{ $star }} star{{ $star > 1 ? 's' : '' }}">★</label>
+                                @endfor
+                            </div>
+                            <textarea name="comment" rows="2" maxlength="1000" placeholder="Add a comment (optional)" style="width: 100%; box-sizing: border-box;">{{ (int) old('product_id') === (int) $line->product_id ? old('comment') : '' }}</textarea>
+                            <button type="submit" style="padding: 0.35rem 0.8rem; font-size: 0.85rem;">Submit review</button>
+                        </form>
+                    @endif
+                </div>
+            @endforeach
+
+            <h3 style="margin: 1.25rem 0 0.5rem 0; color: #1f3a5f;">Problem with this order?</h3>
+            @if($invoice->issues->isNotEmpty())
+                <table class="cart-table-modern" style="margin-bottom: 0.75rem;">
+                    <thead><tr><th>Report</th><th>Item</th><th>Asked for</th><th style="text-align: center;">Status</th></tr></thead>
+                    <tbody>
+                        @foreach($invoice->issues as $issue)
+                            <tr>
+                                <td><a href="{{ route('customer.issues.show', $issue) }}">#{{ $issue->issue_id }}</a></td>
+                                <td>{{ $issue->item->product->product_name }} &times; {{ $issue->quantity }}</td>
+                                <td>{{ $issue->resolution }}</td>
+                                <td style="text-align: center;">@include('orders._issue-status', ['status' => $issue->status])</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+            @if($canReport)
+                <p style="margin: 0 0 0.5rem 0; color: #4b5563; font-size: 0.9rem;">Item damaged, wrong or not as described? Send photos and ask for a return, refund or free replacement.</p>
+                <a class="btn-primary" href="{{ route('customer.issues.create', $invoice) }}" style="background: #b45309;">Report a problem</a>
+            @elseif($invoice->issues->isEmpty())
+                <p style="margin: 0; color: #6b7280; font-size: 0.9rem;">Nothing to report.</p>
+            @endif
+        </div>
+    @endif
+
     {{-- Print & Navigation Controls --}}
     <div class="no-print" style="display: flex; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e5e7eb;">
         <button type="button" class="btn-primary" onclick="window.print()" style="flex: 1; background: #059669; border: none;">

@@ -35,7 +35,7 @@ class OrderManagementController extends Controller
     {
         abort_unless($invoice->channel === 'Online', 404);
 
-        return view('orders.manage.show', ['invoice' => $invoice->load('items.product', 'customer', 'payment')]);
+        return view('orders.manage.show', ['invoice' => $invoice->load('items.product', 'customer', 'payment', 'issues.item.product')]);
     }
 
     public function complete(Request $request, Invoice $invoice)

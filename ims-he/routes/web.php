@@ -18,11 +18,14 @@ use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FinancialReportController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderIssueController;
+use App\Http\Controllers\OrderIssueManagementController;
 use App\Http\Controllers\OrderManagementController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockController;
@@ -115,6 +118,13 @@ Route::name('customer.')->group(function () {
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/{invoice}', [OrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{invoice}/confirmation', [OrderController::class, 'confirmation'])->name('orders.confirmation');
+
+        // After the order is Completed: rate each product, or report a problem (with photos) and ask for a return, refund or replacement.
+        Route::post('/orders/{invoice}/reviews', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
+        Route::get('/orders/{invoice}/report', [OrderIssueController::class, 'create'])->name('issues.create');
+        Route::post('/orders/{invoice}/report', [OrderIssueController::class, 'store'])->middleware('throttle:10,1')->name('issues.store');
+        Route::get('/issues/{issue}', [OrderIssueController::class, 'show'])->name('issues.show');
+        Route::get('/issues/{issue}/photos/{photo}', [OrderIssueController::class, 'photo'])->name('issues.photo');
     });
 });
 
@@ -123,8 +133,6 @@ Route::name('customer.')->group(function () {
 Route::middleware(['auth:web', 'president.readonly', 'permission'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/employee/profile', [EmployeeController::class, 'myProfile'])->name('employee.profile');
-    Route::get('/employee/profile/edit', [EmployeeController::class, 'editMyProfile'])->name('employee.profile.edit');
-    Route::patch('/employee/profile', [EmployeeController::class, 'updateMyProfile'])->name('employee.profile.update');
 
     Route::middleware('permission:suppliers.manage')->group(function () {
         Route::resource('suppliers', SupplierController::class)->only(['index', 'store', 'update']);   // add and edit happen in pop-ups
@@ -157,6 +165,15 @@ Route::middleware(['auth:web', 'president.readonly', 'permission'])->group(funct
         Route::get('online-orders/{invoice}', [OrderManagementController::class, 'show'])->name('online-orders.show');
         Route::patch('online-orders/{invoice}/complete', [OrderManagementController::class, 'complete'])->name('online-orders.complete');
         Route::patch('online-orders/{invoice}/cancel', [OrderManagementController::class, 'cancel'])->name('online-orders.cancel');
+    });
+
+    // Customers' problem reports on completed online orders: approve or reject a return, refund or replacement.
+    Route::middleware('permission:online_orders.manage')->group(function () {
+        Route::get('order-issues', [OrderIssueManagementController::class, 'index'])->name('order-issues.index');
+        Route::get('order-issues/{issue}', [OrderIssueManagementController::class, 'show'])->name('order-issues.show');
+        Route::get('order-issues/{issue}/photos/{photo}', [OrderIssueManagementController::class, 'photo'])->name('order-issues.photo');
+        Route::patch('order-issues/{issue}/approve', [OrderIssueManagementController::class, 'approve'])->name('order-issues.approve');
+        Route::patch('order-issues/{issue}/reject', [OrderIssueManagementController::class, 'reject'])->name('order-issues.reject');
     });
 
     Route::middleware('permission:sales.pos')->group(function () {

@@ -153,6 +153,16 @@
   {{-- Title --}}
   <h2 class="detail-title">{{ $product->product_name }}</h2>
 
+  {{-- Average customer rating --}}
+  <div style="margin-bottom: 0.5rem;">
+   @if($ratingCount > 0)
+    @include('partials.stars', ['rating' => $ratingAverage])
+    <span style="color: #475569; font-size: 0.9rem;">{{ number_format($ratingAverage, 1) }} ({{ $ratingCount }} {{ \Illuminate\Support\Str::plural('review', $ratingCount) }})</span>
+   @else
+    <span style="color: #64748b; font-size: 0.9rem;">No reviews yet</span>
+   @endif
+  </div>
+
   {{-- Price & Stock Badge --}}
   <div class="detail-price-row">
    <span class="detail-price">{{ money($product->unit_price) }}</span>
@@ -178,4 +188,18 @@
   @endif
  </div>
 </div>
+
+@if($reviews->isNotEmpty())
+<div class="card">
+ <h3 style="margin-top: 0;">Customer reviews</h3>
+ @foreach($reviews as $review)
+  <div style="padding: 0.65rem 0; border-top: 1px solid #f1f5f9;">
+   @include('partials.stars', ['rating' => $review->rating])
+   <strong style="margin-left: 0.4rem;">{{ $review->reviewerName() }}</strong>
+   <span style="color: #64748b; font-size: 0.8rem; margin-left: 0.4rem;">{{ $review->created_at->format('M d, Y') }}</span>
+   @if($review->comment)<p style="margin: 0.25rem 0 0 0; color: #334155;">{!! nl2br(e($review->comment)) !!}</p>@endif
+  </div>
+ @endforeach
+</div>
+@endif
 @endsection

@@ -42,6 +42,22 @@ class Invoice extends Model
         return $this->hasOne(Payment::class, 'invoice_id', 'invoice_id');
     }
 
+    public function reviews()
+    {
+        return $this->hasMany(ProductReview::class, 'invoice_id', 'invoice_id');
+    }
+
+    public function issues()
+    {
+        return $this->hasMany(OrderIssue::class, 'invoice_id', 'invoice_id');
+    }
+
+    /** Reviews and problem reports open only once staff have marked the online order Completed (the customer has it). */
+    public function isReceived(): bool
+    {
+        return $this->channel === 'Online' && $this->status === 'Completed';
+    }
+
     /** True when an online order is delivered; Pickup orders and in-store sales are not. */
     public function isDelivery(): bool
     {

@@ -37,6 +37,11 @@ class Product extends Model
         'is_active' => 'boolean',
     ];
 
+    public function reviews()
+    {
+        return $this->hasMany(ProductReview::class, 'product_id', 'product_id');
+    }
+
     public function category()
     {
         return $this->belongsTo(Category::class, 'category_id', 'category_id');

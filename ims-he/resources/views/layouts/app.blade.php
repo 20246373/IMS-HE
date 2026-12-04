@@ -357,6 +357,20 @@
 .status-pending { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
 .status-completed { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
 .status-cancelled { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.status-approved { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+.status-rejected { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+/* Star ratings: read-only stars (partials/stars) and the clickable star picker on the receipt page. */
+.stars { white-space: nowrap; letter-spacing: 0.1em; }
+.stars span { color: #d1d5db; }
+.stars span.on { color: #f59e0b; }
+.star-input { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; }
+.star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.star-input label { margin: 0; padding: 0 0.1rem; font-size: 1.6rem; line-height: 1; color: #d1d5db; cursor: pointer; }
+.star-input label:hover, .star-input label:hover ~ label, .star-input input:checked ~ label { color: #f59e0b; }
+.star-input input:focus-visible + label { outline: 2px solid #1f3a5f; border-radius: 4px; }
+.proof-photos { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.5rem 0; }
+.proof-photos img { width: 120px; height: 120px; object-fit: cover; border: 1px solid #dde2e8; border-radius: 8px; }
 
 .filter-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; background: #ffffff; padding: 0.75rem 1rem; border: 1px solid #e5e7eb; border-radius: 10px; }
 .filter-bar select { padding: 0.5rem 0.85rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: 0.9rem; }
@@ -400,6 +414,10 @@
             <a class="{{ request()->routeIs('online-orders.*') ? 'nav-link-active' : '' }}"
                href="{{ route('online-orders.index') }}">
                 Online Orders
+            </a>
+            <a class="{{ request()->routeIs('order-issues.*') ? 'nav-link-active' : '' }}"
+               href="{{ route('order-issues.index') }}">
+                Returns &amp; Refunds
             </a>
         @endif
 

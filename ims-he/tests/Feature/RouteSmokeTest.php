@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Employee;
+use App\Models\OrderIssue;
 use App\Models\Payroll;
 use App\Models\Payslip;
 use App\Models\Product;
@@ -83,7 +84,7 @@ class RouteSmokeTest extends TestCase
         $this->assertSame([], $failures, "Pages that crashed:\n".implode("\n", $failures));
     }
 
-    /** One of every record a page can show: an online order, an in-store sale, a purchase order, a payroll. */
+    /** One of every record a page can show: an online order, a problem report on it, an in-store sale, a purchase order, a payroll. */
     private function sampleRecords(): array
     {
         $customer = Customer::where('email', 'customer1@example.com')->firstOrFail();
@@ -105,11 +106,21 @@ class RouteSmokeTest extends TestCase
         $payroll = Payroll::create(['period_start' => today()->subWeek(), 'period_end' => today(), 'processed_by' => $financeManager->user_id, 'status' => 'Draft']);
         $payslip = Payslip::create(['payroll_id' => $payroll->payroll_id, 'employee_id' => $employee->employee_id, 'days_worked' => 5, 'gross_pay' => 3000, 'net_pay' => 3000]);
 
+        // A problem report with a proof photo row (the file itself is not needed: that page answers 404, not 500).
+        $issue = OrderIssue::create([
+            'invoice_id' => $order->invoice_id, 'customer_id' => $customer->customer_id,
+            'invoice_item_id' => $order->items()->firstOrFail()->invoice_item_id, 'quantity' => 1,
+            'reason' => 'Damaged item', 'description' => 'The handle arrived cracked.', 'resolution' => 'Refund',
+        ]);
+        $photo = $issue->photos()->create(['path' => "order-issues/{$issue->issue_id}/missing.jpg"]);
+
         AuditLog::recordByCustomer('Placed', 'invoices', $order->invoice_id, $customer->customer_id);
 
         return [
             'customer' => $customer->customer_id,
             'invoice' => $order->invoice_id,
+            'issue' => $issue->issue_id,
+            'photo' => $photo->photo_id,
             'sale' => $sale->invoice_id,
             'product' => $product->product_id,
             'purchase_order' => $po->po_id,
