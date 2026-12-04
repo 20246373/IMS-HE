@@ -236,6 +236,27 @@ class EmployeeManagementTest extends TestCase
             ->assertSessionHas('warning');
     }
 
+    public function test_employee_can_update_own_contact_details_but_not_pay_fields(): void
+    {
+        $employee = $this->employee();
+        $account = $this->staff(User::EMPLOYEE);
+        $account->update(['employee_id' => $employee->employee_id]);
+
+        $this->actingAs($account)->patch(route('employee.profile.update'), [
+            'phone_number' => '09171234567',
+            'emergency_contact_number' => '+639181234567',
+            'address' => '24 Main Street',
+            'daily_rate' => 9999,
+            'position' => 'Owner',
+        ])->assertRedirect(route('employee.profile'));
+
+        $fresh = $employee->fresh();
+        $this->assertSame('09171234567', $fresh->phone_number);
+        $this->assertSame('24 Main Street', $fresh->address);
+        $this->assertNotEquals(9999, $fresh->daily_rate);
+        $this->assertNotSame('Owner', $fresh->position);
+    }
+
     public function test_resigning_employee_updates_status_and_audits_it(): void
     {
         $financeManager = $this->staff(User::FINANCE_MANAGER);

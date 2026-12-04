@@ -58,6 +58,36 @@ class EmployeeController extends Controller
 
         return view('employees.my-profile', ['employee' => $employee]);
     }
+    public function editMyProfile(Request $request): View|RedirectResponse
+    {
+        $employee = $request->user('web')->employee;
+
+        if (! $employee) {
+            return redirect()->route('dashboard')
+                ->with('warning', 'Your account is not linked to an employee record. Contact the administrator.');
+        }
+
+        return view('employees.edit-my-profile', ['employee' => $employee]);
+    }
+
+    public function updateMyProfile(Request $request): RedirectResponse
+    {
+        $employee = $request->user('web')->employee;
+        abort_unless($employee, 404);
+
+        foreach (['phone_number', 'emergency_contact_number', 'address'] as $field) {
+            $request->merge([$field => trim((string) $request->input($field, ''))]);
+        }
+
+        $data = $request->validate($this->contactRules(), $this->contactMessages());
+
+        DB::transaction(function () use ($employee, $data): void {
+            $employee->update($data);
+            AuditLog::record('Updated', 'employees', $employee->employee_id);
+        });
+
+        return redirect()->route('employee.profile')->with('status', 'Your details have been updated.');
+    }
 
     public function store(Request $request): RedirectResponse
     {
