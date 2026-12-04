@@ -53,9 +53,40 @@
                             @include('orders._status', ['status' => $o->status])
                         </td>
                         <td style="text-align: right;">
-                            <a href="{{ route('customer.orders.show', $o) }}" class="btn-primary" style="padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #ffffff; color: #1f3a5f; border: 1px solid #1f3a5f;">
-                                View Receipt
-                            </a>
+                            @php
+                                $received = $o->isReceived();
+                                $reviewedIds = $o->reviews->pluck('product_id');
+                                $canReview = $received && $o->items->pluck('product_id')->diff($reviewedIds)->isNotEmpty();
+                                $hasReviews = $reviewedIds->isNotEmpty();
+                                $canRefund = $received && $o->items->contains(fn ($line) => $line->reportableQuantity() > 0);
+                                $hasIssues = $o->issues->isNotEmpty();
+                                $outline = 'padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #ffffff; color: #1f3a5f; border: 1px solid #1f3a5f;';
+                            @endphp
+                            <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end;">
+                                @if($canReview)
+                                    <a href="{{ route('customer.reviews.create', $o) }}" class="btn-primary" style="padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #f59e0b; color: #1f2937;">
+                                        Add Review
+                                    </a>
+                                @elseif($received && $hasReviews)
+                                    <a href="{{ route('customer.reviews.create', $o) }}" class="btn-primary" style="{{ $outline }}">
+                                        View Review
+                                    </a>
+                                @endif
+
+                                <a href="{{ route('customer.orders.show', $o) }}" class="btn-primary" style="{{ $outline }}">
+                                    View Receipt
+                                </a>
+
+                                @if($canRefund)
+                                    <a href="{{ route('customer.issues.create', $o) }}" class="btn-primary" style="padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #b45309;">
+                                        File for Refund
+                                    </a>
+                                @elseif($received && $hasIssues)
+                                    <a href="{{ route('customer.issues.create', $o) }}" class="btn-primary" style="{{ $outline }}">
+                                        View Refund Request
+                                    </a>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @endforeach

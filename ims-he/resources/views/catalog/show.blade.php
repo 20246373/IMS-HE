@@ -198,6 +198,13 @@
    <strong style="margin-left: 0.4rem;">{{ $review->reviewerName() }}</strong>
    <span style="color: #64748b; font-size: 0.8rem; margin-left: 0.4rem;">{{ $review->created_at->format('M d, Y') }}</span>
    @if($review->comment)<p style="margin: 0.25rem 0 0 0; color: #334155;">{!! nl2br(e($review->comment)) !!}</p>@endif
+   @if($review->photos->isNotEmpty())
+    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem;">
+     @foreach($review->photos as $photo)
+      <a href="{{ $photo->url() }}" target="_blank" rel="noopener"><img src="{{ $photo->url() }}" alt="Customer photo {{ $loop->iteration }}" style="width: 72px; height: 72px; object-fit: cover; border: 1px solid #dde2e8; border-radius: 8px;"></a>
+     @endforeach
+    </div>
+   @endif
   </div>
  @endforeach
 </div>

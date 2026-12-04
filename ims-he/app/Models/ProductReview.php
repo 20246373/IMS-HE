@@ -13,9 +13,13 @@ class ProductReview extends Model
 
     protected $casts = ['rating' => 'integer'];
 
+    /** Photos a customer may attach to a review. */
+    public const MAX_PHOTOS = 4;
+
     public function invoice() { return $this->belongsTo(Invoice::class, 'invoice_id', 'invoice_id'); }
     public function customer() { return $this->belongsTo(Customer::class, 'customer_id', 'customer_id'); }
     public function product() { return $this->belongsTo(Product::class, 'product_id', 'product_id'); }
+    public function photos() { return $this->hasMany(ReviewPhoto::class, 'review_id', 'review_id'); }
 
     /** "Juan C." : enough to be recognisable on the storefront without showing a full name. */
     public function reviewerName(): string

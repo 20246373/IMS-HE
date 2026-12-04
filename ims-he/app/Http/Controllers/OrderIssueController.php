@@ -21,11 +21,11 @@ class OrderIssueController extends Controller
         $this->authorizeOwner($request, $invoice);
 
         if (! $invoice->isReceived()) {
-            return redirect()->route('customer.orders.show', $invoice)
-                ->with('warning', 'You can report a problem only after the order is completed.');
+            return redirect()->route('customer.orders.index')
+                ->with('warning', 'You can file for a refund only after the order is completed.');
         }
 
-        $invoice->load('items.product', 'items.issues');
+        $invoice->load('items.product', 'items.issues', 'issues.item.product');
 
         return view('orders.issue-create', [
             'invoice' => $invoice,
@@ -51,6 +51,7 @@ class OrderIssueController extends Controller
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ], [
             'photos.required' => 'Attach at least one photo of the damage as proof.',
+            'photos.*.uploaded' => 'A photo could not be uploaded. It may be too large; try a smaller photo.',
             'photos.max' => 'You can attach up to '.OrderIssue::MAX_PHOTOS.' photos.',
             'photos.*.image' => 'Each proof file must be a photo (JPG, PNG or WebP).',
             'photos.*.mimes' => 'Each proof file must be a photo (JPG, PNG or WebP).',

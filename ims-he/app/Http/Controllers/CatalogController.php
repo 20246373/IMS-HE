@@ -72,7 +72,7 @@ class CatalogController extends Controller
     {
         return view('catalog.show', [
             'product' => $product->load('category'),
-            'reviews' => $product->reviews()->with('customer')->orderByDesc('review_id')->limit(10)->get(),
+            'reviews' => $product->reviews()->with('customer', 'photos')->orderByDesc('review_id')->limit(10)->get(),
             'ratingCount' => $product->reviews()->count(),
             'ratingAverage' => (float) $product->reviews()->avg('rating'),
         ]);

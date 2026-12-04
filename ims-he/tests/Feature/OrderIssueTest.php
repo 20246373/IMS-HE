@@ -104,9 +104,12 @@ class OrderIssueTest extends TestCase
         $customer = $this->customer();
         $order = $this->order($customer, $this->product());
 
+        // My Orders offers File for Refund for the completed order; the receipt page is just the receipt.
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))
+            ->assertOk()->assertSee('File for Refund');
         $this->actingAs($customer, 'customer')->get(route('customer.orders.show', $order))
-            ->assertOk()->assertSee('Report a problem');
-        $this->actingAs($customer, 'customer')->get(route('customer.issues.create', $order))->assertOk();
+            ->assertOk()->assertDontSee('Report a problem');
+        $this->actingAs($customer, 'customer')->get(route('customer.issues.create', $order))->assertOk()->assertSee('name="photos[]"', false);
 
         $this->actingAs($customer, 'customer')->post(route('customer.issues.store', $order), $this->report($order, ['resolution' => 'Replacement']))
             ->assertSessionHasNoErrors();
@@ -175,7 +178,7 @@ class OrderIssueTest extends TestCase
         $pending = $this->order($customer, $this->product(), 1, 'Pending');
 
         $this->actingAs($customer, 'customer')->get(route('customer.issues.create', $pending))
-            ->assertRedirect(route('customer.orders.show', $pending))->assertSessionHas('warning');
+            ->assertRedirect(route('customer.orders.index'))->assertSessionHas('warning');
         $this->actingAs($customer, 'customer')->post(route('customer.issues.store', $pending), $this->report($pending))
             ->assertSessionHasErrors('order');
 

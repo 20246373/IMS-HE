@@ -35,6 +35,6 @@
   <p><small>Approved. The store will contact you about the {{ $issue->resolution === 'Return' ? 'return and refund' : 'refund' }}.</small></p>
  @endif
 
- <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.show', $issue->invoice) }}">Back to receipt</a></div>
+ <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.index') }}">Back to My Orders</a></div>
 </div>
 @endsection

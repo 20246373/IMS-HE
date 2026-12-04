@@ -10,6 +10,8 @@ use App\Models\ProductReview;
 use App\Services\CartService;
 use App\Services\CheckoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 // Customers rate and comment on each product of a completed online order, once per product per order.
@@ -22,6 +24,7 @@ class ReviewTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('public');
         $this->cat = Category::create(['category_name' => 'Hand Tools']);
     }
 
@@ -59,12 +62,17 @@ class ReviewTest extends TestCase
         $hammer = $this->product('Claw Hammer');
         $order = $this->order($customer, $hammer);
 
+        // My Orders offers Add Review for the completed order; the receipt no longer carries the review form.
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))
+            ->assertOk()->assertSee('Add Review')->assertSee('View Receipt');
         $this->actingAs($customer, 'customer')->get(route('customer.orders.show', $order))
-            ->assertOk()->assertSee('Rate your items')->assertSee('Submit review');
+            ->assertOk()->assertDontSee('Rate your items')->assertDontSee('Submit review');
+        $this->actingAs($customer, 'customer')->get(route('customer.reviews.create', $order))
+            ->assertOk()->assertSee('Submit review');
 
         $this->actingAs($customer, 'customer')->post(route('customer.reviews.store', $order), [
             'product_id' => $hammer->product_id, 'rating' => 4, 'comment' => 'Solid and well balanced.',
-        ])->assertRedirect(route('customer.orders.show', $order))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('customer.reviews.create', $order))->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('product_reviews', [
             'invoice_id' => $order->invoice_id, 'customer_id' => $customer->customer_id,
@@ -72,11 +80,62 @@ class ReviewTest extends TestCase
         ]);
         $this->assertDatabaseHas('audit_logs', ['customer_id' => $customer->customer_id, 'action' => 'Reviewed', 'table_name' => 'product_reviews']);
 
-        // The receipt now shows the rating instead of the form, and the storefront shows the review.
-        $this->actingAs($customer, 'customer')->get(route('customer.orders.show', $order))
+        // The review page now shows the rating instead of the form, and the storefront shows the review.
+        $this->actingAs($customer, 'customer')->get(route('customer.reviews.create', $order))
             ->assertSee('Solid and well balanced.')->assertDontSee('Submit review');
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))
+            ->assertDontSee('Add Review')->assertSee('View Review');
         $this->get(route('catalog.show', $hammer))
             ->assertSee('4.0')->assertSee('1 review')->assertSee('Solid and well balanced.')->assertSee('Juan C.');
+    }
+
+    public function test_a_review_can_include_photos_which_show_on_the_product_page(): void
+    {
+        $customer = $this->customer();
+        $hammer = $this->product('Claw Hammer');
+        $order = $this->order($customer, $hammer);
+
+        $this->actingAs($customer, 'customer')->post(route('customer.reviews.store', $order), [
+            'product_id' => $hammer->product_id, 'rating' => 5, 'comment' => 'Looks great.',
+            'photos' => [UploadedFile::fake()->image('a.jpg', 200, 200), UploadedFile::fake()->image('b.png', 200, 200)],
+        ])->assertSessionHasNoErrors();
+
+        $review = ProductReview::firstOrFail();
+        $this->assertCount(2, $review->photos);
+        foreach ($review->photos as $photo) {
+            Storage::disk('public')->assertExists($photo->path);
+        }
+
+        $this->get(route('catalog.show', $hammer))->assertSee($review->photos->first()->url(), false);
+    }
+
+    public function test_review_photos_must_be_images_and_are_limited_in_number(): void
+    {
+        $customer = $this->customer();
+        $hammer = $this->product('Claw Hammer');
+        $order = $this->order($customer, $hammer);
+        $payload = ['product_id' => $hammer->product_id, 'rating' => 5];
+
+        $this->actingAs($customer, 'customer')->post(route('customer.reviews.store', $order), $payload + [
+            'photos' => [UploadedFile::fake()->create('proof.pdf', 100, 'application/pdf')],
+        ])->assertSessionHasErrors('photos.0');
+
+        $this->actingAs($customer, 'customer')->post(route('customer.reviews.store', $order), $payload + [
+            'photos' => array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg", 100, 100), range(1, ProductReview::MAX_PHOTOS + 1)),
+        ])->assertSessionHasErrors('photos');
+
+        $this->assertSame(0, ProductReview::count());
+    }
+
+    public function test_the_review_page_is_only_for_completed_orders_of_the_customer(): void
+    {
+        $customer = $this->customer();
+        $pending = $this->order($customer, $this->product('Claw Hammer'), 'Pending');
+        $done = $this->order($customer, $this->product('Drill'));
+
+        $this->actingAs($customer, 'customer')->get(route('customer.reviews.create', $pending))
+            ->assertRedirect(route('customer.orders.index'))->assertSessionHas('warning');
+        $this->actingAs($this->customer(), 'customer')->get(route('customer.reviews.create', $done))->assertNotFound();
     }
 
     public function test_a_product_page_without_reviews_says_so(): void

@@ -1,14 +1,32 @@
 @extends('layouts.app')
-@section('title', 'Report a problem')
-@section('heading')Report a problem &mdash; Order #{{ $invoice->invoice_id }}@endsection
+@section('title', 'File for Refund')
+@section('heading')File for Refund &mdash; Order #{{ $invoice->invoice_id }}@endsection
 
 @section('content')
 @php $reportable = $invoice->items->filter(fn ($line) => $line->reportableQuantity() > 0); @endphp
 <div class="card" style="max-width: 680px; margin: 0 auto;">
+ @if($invoice->issues->isNotEmpty())
+  <h3 style="margin-top: 0;">Your requests for this order</h3>
+  <table class="cart-table-modern" style="margin-bottom: 1rem;">
+   <thead><tr><th>Report</th><th>Item</th><th>Asked for</th><th style="text-align: center;">Status</th></tr></thead>
+   <tbody>
+    @foreach($invoice->issues as $issue)
+     <tr>
+      <td><a href="{{ route('customer.issues.show', $issue) }}">#{{ $issue->issue_id }}</a></td>
+      <td>{{ $issue->item->product->product_name }} &times; {{ $issue->quantity }}</td>
+      <td>{{ $issue->resolution }}</td>
+      <td style="text-align: center;">@include('orders._issue-status', ['status' => $issue->status])</td>
+     </tr>
+    @endforeach
+   </tbody>
+  </table>
+ @endif
+
  @if($reportable->isEmpty())
-  <p>Every item of this order already has a problem report. You can follow them on the receipt page.</p>
-  <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.show', $invoice) }}">Back to receipt</a></div>
+  <p>Every item of this order already has a request. You can follow them above.</p>
+  <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.index') }}">Back to My Orders</a></div>
  @else
+  @if($invoice->issues->isNotEmpty())<h3>New request</h3>@endif
   <p>Tell us what is wrong with the item and what you would like us to do. Staff will check your report and approve or reject it.</p>
   <form method="POST" action="{{ route('customer.issues.store', $invoice) }}" enctype="multipart/form-data" class="plain-labels">
    @csrf
@@ -44,11 +62,9 @@
     </div>
 
     <div class="field">
-     <label for="photos" class="required">Photos as proof (up to {{ \App\Models\OrderIssue::MAX_PHOTOS }}, JPG, PNG or WebP, 5 MB each)</label>
-     <input id="photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple>
+     <label id="photos-label" for="photos" class="{{ old('reason', $reasons[0]) === 'Damaged item' ? 'required' : 'optional' }}">Photos as proof (up to {{ \App\Models\OrderIssue::MAX_PHOTOS }}, 5 MB each)</label>
+     @include('partials.image-picker', ['id' => 'photos', 'max' => \App\Models\OrderIssue::MAX_PHOTOS])
      <small>Required for a damaged item. Optional for the other reasons.</small>
-     @error('photos')<div class="field-error">{{ $message }}</div>@enderror
-     @error('photos.*')<div class="field-error">{{ $message }}</div>@enderror
     </div>
 
     <div class="field">
@@ -64,10 +80,23 @@
     </div>
    </div>
    <div class="actions">
-    <button type="submit">Send report</button>
-    <a class="btn btn-alt" href="{{ route('customer.orders.show', $invoice) }}">Cancel</a>
+    <button type="submit">Submit request</button>
+    <a class="btn btn-alt" href="{{ route('customer.orders.index') }}">Cancel</a>
    </div>
   </form>
  @endif
 </div>
+
+@push('scripts')
+<script>
+ // The photo label shows its * only while the reason is "Damaged item" (photos are required then).
+ (function () {
+  var reason = document.getElementById('reason'), label = document.getElementById('photos-label');
+  if (!reason || !label) return;
+  function apply() { label.className = reason.value === 'Damaged item' ? 'required' : 'optional'; }
+  reason.addEventListener('change', apply);
+  apply();
+ })();
+</script>
+@endpush
 @endsection

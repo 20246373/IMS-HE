@@ -120,6 +120,7 @@ Route::name('customer.')->group(function () {
         Route::get('/orders/{invoice}/confirmation', [OrderController::class, 'confirmation'])->name('orders.confirmation');
 
         // After the order is Completed: rate each product, or report a problem (with photos) and ask for a return, refund or replacement.
+        Route::get('/orders/{invoice}/reviews', [ReviewController::class, 'create'])->name('reviews.create');
         Route::post('/orders/{invoice}/reviews', [ReviewController::class, 'store'])->middleware('throttle:20,1')->name('reviews.store');
         Route::get('/orders/{invoice}/report', [OrderIssueController::class, 'create'])->name('issues.create');
         Route::post('/orders/{invoice}/report', [OrderIssueController::class, 'store'])->middleware('throttle:10,1')->name('issues.store');

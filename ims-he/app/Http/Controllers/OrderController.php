@@ -15,7 +15,7 @@ class OrderController extends Controller
     {
         $status = $request->validate(['status' => ['nullable', 'in:'.implode(',', self::STATUSES)]])['status'] ?? null;
 
-        $orders = Invoice::with('payment')->withCount('items')
+        $orders = Invoice::with('payment', 'reviews', 'issues', 'items.issues')->withCount('items')
             ->where('customer_id', $request->user('customer')->customer_id)
             ->when($status, fn ($q, $s) => $q->where('status', $s))
             ->orderByDesc('invoice_id')
@@ -29,7 +29,7 @@ class OrderController extends Controller
     {
         $this->authorizeOwner($request, $invoice);
 
-        return view('orders.show', ['invoice' => $invoice->load('items.product', 'items.issues', 'payment', 'customer', 'reviews', 'issues.item.product')]);
+        return view('orders.show', ['invoice' => $invoice->load('items.product', 'payment', 'customer')]);
     }
 
     public function confirmation(Request $request, Invoice $invoice)
