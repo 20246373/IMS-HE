@@ -12,6 +12,8 @@ cp -an /opt/storage-app-seed/. storage/app/ 2>/dev/null || true
 
 php artisan storage:link 2>/dev/null || true
 php artisan migrate --force
+# A new or reset database gets the sample products, categories and demo accounts; existing data is left alone.
+php artisan db:seed-if-empty
 php artisan optimize
 
 # exec so FrankenPHP becomes the main process
