@@ -1,9 +1,12 @@
 @extends('layouts.app')
 @section('title','Online order #'.$invoice->invoice_id)
-@section('heading')Online Order #{{ $invoice->invoice_id }} @include('orders._status', ['status' => $invoice->status])@endsection
+@section('heading')Online Order #{{ $invoice->invoice_id }} @include('orders._status', ['status' => $invoice->status, 'label' => $invoice->trackingStatus()])@endsection
 @section('content')
 <div class="card">
- <div class="details-layout">
+ <h3 style="margin-top:0">Order tracking</h3>
+ @include('orders._tracking', ['invoice' => $invoice])
+
+ <div class="details-layout" style="margin-top:1.5rem">
   <dl class="details">
    <div><dt>Order number</dt><dd>#{{ $invoice->invoice_id }}</dd></div>
    <div><dt>Date</dt><dd>{{ $invoice->invoice_date->format('M d, Y') }}</dd></div>
@@ -59,6 +62,9 @@
  @endif
 
  @if($invoice->status === 'Pending' && ! auth('web')->user()->hasRole(\App\Models\User::PRESIDENT))
+  @php($next = $invoice->nextTrackingStep())
+  @if($invoice->nextStepCompletes())
+  {{-- Last step (Delivered / Picked up): completes the order and records the sale; online payments need their reference --}}
   <form method="POST" action="{{ route('online-orders.complete', $invoice) }}" id="complete-order">@csrf @method('PATCH')
    @if($invoice->payment?->payment_method === 'GCash')
     {{-- Paid by GCash: staff enter the Ref. No. from the customer's GCash receipt when completing the order --}}
@@ -72,17 +78,26 @@
     </div>
    @endif
   </form>
+  @endif
   <div class="details-actions">
-   <button form="complete-order">Mark as Completed</button>
-   <form method="POST" action="{{ route('online-orders.cancel', $invoice) }}" class="inline"
-         onsubmit="return confirm('Cancel order #{{ $invoice->invoice_id }}? The items go back into stock. This cannot be undone.')">@csrf @method('PATCH')
-    <button class="danger">Cancel order</button>
-   </form>
+   @if($invoice->nextStepCompletes())
+    <button form="complete-order">Mark as {{ $next }}</button>
+   @else
+    <form method="POST" action="{{ route('online-orders.advance', $invoice) }}" class="inline">@csrf @method('PATCH')
+     <button>Mark as {{ $next }}</button>
+    </form>
+   @endif
+   @if($invoice->canBeCancelled())
+    <form method="POST" action="{{ route('online-orders.cancel', $invoice) }}" class="inline"
+          onsubmit="return confirm('Cancel order #{{ $invoice->invoice_id }}? The items go back into stock. This cannot be undone.')">@csrf @method('PATCH')
+     <button class="danger">Cancel order</button>
+    </form>
+   @endif
   </div>
  @elseif($invoice->status === 'Pending')
   <p><small>This order is pending. The President can view it but cannot change records.</small></p>
  @else
-  <p><small>This order is {{ $invoice->status }} and can no longer be changed.</small></p>
+  <p><small>This order is {{ $invoice->trackingStatus() }} and can no longer be changed.</small></p>
  @endif
 </div>
 @endsection

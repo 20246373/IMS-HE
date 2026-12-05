@@ -104,9 +104,9 @@ class OrderIssueTest extends TestCase
         $customer = $this->customer();
         $order = $this->order($customer, $this->product());
 
-        // My Orders offers File for Refund for the completed order; the receipt page is just the receipt.
+        // My Orders offers Return / Refund for the completed order; the receipt page is just the receipt.
         $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))
-            ->assertOk()->assertSee('File for Refund');
+            ->assertOk()->assertSee('Return / Refund');
         $this->actingAs($customer, 'customer')->get(route('customer.orders.show', $order))
             ->assertOk()->assertDontSee('Report a problem');
         $this->actingAs($customer, 'customer')->get(route('customer.issues.create', $order))->assertOk()->assertSee('name="photos[]"', false);

@@ -100,6 +100,7 @@ class OrderManagementTest extends TestCase
     public function test_completing_a_pending_order_is_audited(): void
     {
         $order = $this->onlineOrder([[$product = $this->product('Claw Hammer', 10, 350), 2]]);
+        $order = $this->readyToHandOver($order);
         $employee = $this->staff(User::EMPLOYEE);
 
         $this->actingAs($employee)->patch(route('online-orders.complete', $order))
@@ -189,7 +190,7 @@ class OrderManagementTest extends TestCase
         $employee = $this->staff(User::EMPLOYEE);
 
         $this->actingAs($employee)->get(route('online-orders.show', $order))->assertOk()
-            ->assertSee('Claw Hammer')->assertSee('₱1,234.50')->assertSee('Mark as Completed')->assertSee('Cancel order');
+            ->assertSee('Claw Hammer')->assertSee('₱1,234.50')->assertSee('Mark as Confirmed')->assertSee('Cancel order');
 
         $order->update(['status' => 'Completed']);
         $this->actingAs($employee)->get(route('online-orders.show', $order))
@@ -210,6 +211,8 @@ class OrderManagementTest extends TestCase
         $staff = $this->staff(User::STORE_SUPERVISOR);
         $gcash = $this->onlineOrder([[$this->product('GCash Hammer', 10, 350), 1]], 'GCash');
         $cash = $this->onlineOrder([[$this->product('Cash Hammer', 10, 350), 1]]);
+        $gcash = $this->readyToHandOver($gcash);
+        $cash = $this->readyToHandOver($cash);
 
         // Only the GCash order asks for the reference.
         $this->actingAs($staff)->get(route('online-orders.show', $gcash))->assertOk()->assertSee('name="reference_no"', false);
@@ -232,5 +235,74 @@ class OrderManagementTest extends TestCase
             ->assertSessionHasErrors('reference_no');
         $this->actingAs($staff)->patch(route('online-orders.complete', $cash))->assertSessionHasNoErrors();
         $this->assertSame('Completed', $cash->fresh()->status);
+    }
+
+    public function test_staff_move_an_order_along_the_tracking_steps_and_the_customer_sees_them(): void
+    {
+        $order = $this->onlineOrder([[$this->product('Claw Hammer', 10, 350), 1]]);
+        $order->update(['fulfillment' => 'Delivery']);
+        $staff = $this->staff(User::STORE_SUPERVISOR);
+
+        $this->assertSame('Placed', $order->fresh()->trackingStatus());
+        $this->actingAs($staff)->get(route('online-orders.show', $order))->assertOk()
+            ->assertSee('Order tracking')->assertSee('Mark as Confirmed')->assertSee('Cancel order');
+
+        // Delivered cannot be skipped to; each step is set in order, with who and when.
+        $this->actingAs($staff)->patch(route('online-orders.complete', $order))->assertSessionHasErrors('status');
+        foreach (['Confirmed', 'Packed', 'Out for delivery'] as $step) {
+            $this->actingAs($staff)->patch(route('online-orders.advance', $order))->assertSessionHasNoErrors();
+            $this->assertSame($step, $order->fresh()->tracking_status);
+            $this->assertDatabaseHas('order_status_updates', ['invoice_id' => $order->invoice_id, 'status' => $step, 'user_id' => $staff->user_id]);
+        }
+
+        // Once it has left the store it cannot be cancelled, and the last step is Delivered.
+        $this->actingAs($staff)->get(route('online-orders.show', $order))->assertOk()
+            ->assertSee('Mark as Delivered')->assertDontSee('Cancel order');
+        $this->actingAs($staff)->patch(route('online-orders.cancel', $order))->assertSessionHasErrors('status');
+        $this->actingAs($staff)->patch(route('online-orders.advance', $order))->assertSessionHasErrors('status');
+
+        $this->actingAs($staff)->patch(route('online-orders.complete', $order))->assertSessionHasNoErrors();
+        $order = $order->fresh();
+        $this->assertSame('Completed', $order->status);
+        $this->assertSame('Delivered', $order->tracking_status);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Out for delivery', 'table_name' => 'invoices', 'record_id' => $order->invoice_id]);
+
+        // The customer follows the same steps on their order page and in My Orders.
+        $this->actingAs($order->customer, 'customer')->get(route('customer.orders.show', $order))->assertOk()
+            ->assertSeeInOrder(['Order Tracking', 'Placed', 'Confirmed', 'Packed', 'Out for delivery', 'Delivered']);
+        $this->actingAs($order->customer, 'customer')->get(route('customer.orders.index'))->assertOk()->assertSee('Delivered');
+    }
+
+    public function test_pickup_orders_use_ready_for_pickup_and_picked_up(): void
+    {
+        $order = $this->onlineOrder([[$this->product('Claw Hammer', 10, 350), 1]]);
+        $this->assertSame('Pickup', $order->fulfillment);
+
+        $order = $this->readyToHandOver($order);
+        $this->assertSame('Ready for pickup', $order->tracking_status);
+
+        $this->actingAs($this->staff(User::EMPLOYEE))->get(route('online-orders.show', $order))->assertOk()->assertSee('Mark as Picked up');
+        $this->actingAs($order->customer, 'customer')->get(route('customer.orders.index'))->assertOk()->assertSee('Ready for pickup')->assertSee('Track Order');
+    }
+
+    public function test_return_or_refund_can_be_requested_within_seven_days_of_receiving_the_order(): void
+    {
+        $order = $this->readyToHandOver($this->onlineOrder([[$this->product('Claw Hammer', 10, 350), 1]]));
+        $this->actingAs($this->staff(User::EMPLOYEE))->patch(route('online-orders.complete', $order))->assertSessionHasNoErrors();
+        $customer = $order->customer;
+
+        $this->assertTrue($order->fresh()->canReportProblem());
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))->assertSee('Return / Refund');
+
+        // Eight days later the window has closed: no button, the page explains why, and a report is refused.
+        $this->travel(8)->days();
+        $this->assertFalse($order->fresh()->canReportProblem());
+        $this->actingAs($customer, 'customer')->get(route('customer.orders.index'))->assertDontSee('Return / Refund');
+        $this->actingAs($customer, 'customer')->get(route('customer.issues.create', $order))->assertOk()
+            ->assertSee('within 7 days')->assertDontSee('name="resolution"', false);
+        $this->actingAs($customer, 'customer')->post(route('customer.issues.store', $order), [
+            'invoice_item_id' => $order->items->first()->invoice_item_id, 'quantity' => 1, 'reason' => 'Wrong item',
+            'description' => 'Not what I ordered.', 'resolution' => 'Refund',
+        ])->assertSessionHasErrors('order');
     }
 }

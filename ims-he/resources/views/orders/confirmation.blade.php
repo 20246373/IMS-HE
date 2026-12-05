@@ -26,7 +26,7 @@
                 <tr>
                     <td style="color: #4b5563; font-weight: 500;">Status</td>
                     <td style="text-align: right;">
-                        @include('orders._status', ['status' => $invoice->status])
+                        @include('orders._status', ['status' => $invoice->status, 'label' => $invoice->trackingStatus()])
                     </td>
                 </tr>
                 <tr>

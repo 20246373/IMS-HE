@@ -22,10 +22,10 @@ class OrderIssueController extends Controller
 
         if (! $invoice->isReceived()) {
             return redirect()->route('customer.orders.index')
-                ->with('warning', 'You can file for a refund only after the order is completed.');
+                ->with('warning', 'You can request a return or refund only after you receive the order.');
         }
 
-        $invoice->load('items.product', 'items.issues', 'issues.item.product');
+        $invoice->load('items.product', 'items.issues', 'issues.item.product', 'statusUpdates');
 
         return view('orders.issue-create', [
             'invoice' => $invoice,

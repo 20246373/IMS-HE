@@ -100,6 +100,8 @@ class AuditLog extends Model
             'Role Assigned' => 'Assigned a role to',
             'Password Reset' => 'Reset the password of',
             'Resigned' => 'Recorded the resignation of',
+            'Out for delivery' => 'Sent out for delivery:',
+            'Ready for pickup' => 'Marked ready for pickup:',
             default => null,
         };
         if ($verb !== null) {

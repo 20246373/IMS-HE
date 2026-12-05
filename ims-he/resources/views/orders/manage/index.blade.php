@@ -27,7 +27,7 @@
      <td>{{ money($o->total_amount) }}</td>
      <td>{{ $o->payment?->payment_method }}</td>
      <td>{{ $o->fulfillmentLabel() }}</td>
-     <td>@include('orders._status', ['status' => $o->status])</td>
+     <td>@include('orders._status', ['status' => $o->status, 'label' => $o->trackingStatus()])</td>
      <td><a class="btn" href="{{ route('online-orders.show', $o) }}">{{ $o->status === 'Pending' ? 'Review' : 'View' }}</a></td>
     </tr>
    @endforeach

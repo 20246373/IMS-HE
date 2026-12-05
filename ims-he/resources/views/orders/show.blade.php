@@ -14,9 +14,15 @@
         <div style="text-align: right;">
             <span style="font-size: 0.85rem; color: #6b7280; display: block;">Invoice Date: {{ $invoice->invoice_date->format('M d, Y') }}</span>
             <div style="margin-top: 0.35rem;">
-                @include('orders._status', ['status' => $invoice->status])
+                @include('orders._status', ['status' => $invoice->status, 'label' => $invoice->trackingStatus()])
             </div>
         </div>
+    </div>
+
+    {{-- Order tracking: updated by the store as the order moves along (not printed on the receipt) --}}
+    <div class="no-print" style="margin-bottom: 1.5rem;">
+        <h3 style="margin: 0 0 0.9rem; font-size: 1rem; color: #111827;">Order Tracking</h3>
+        @include('orders._tracking', ['invoice' => $invoice])
     </div>
 
     {{-- Recipient & Order Details Grid --}}

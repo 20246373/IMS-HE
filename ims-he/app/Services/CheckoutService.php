@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\CartItem;
 use App\Models\Customer;
-use App\Models\CustomerAddress;
 use App\Models\Invoice;
 use App\Models\Payment;
 use Carbon\CarbonInterface;
@@ -28,7 +28,7 @@ class CheckoutService
     public function __construct(private CartService $carts, private InventoryService $inventory) {}
 
     /**
-    * @param  array{first_name:string,last_name:string,contact_number:string}  $details
+     * @param  array{first_name:string,last_name:string,contact_number:string}  $details
      * @param  'Pickup'|'Delivery'  $fulfillment
      * @param  CarbonInterface|null  $pickupAt  the date and time the customer will collect the order (Pickup only)
      */
@@ -39,14 +39,13 @@ class CheckoutService
         string $fulfillment = 'Pickup',
         ?int $deliveryAddressId = null,
         ?string $newDeliveryAddress = null,
-       ?CarbonInterface $pickupAt = null,
+        ?CarbonInterface $pickupAt = null,
         array $newAddressParts = [],             // street, barangay, city, province, region of a new delivery address
-    ): Invoice
-    {
+    ): Invoice {
         $newDeliveryAddress ??= isset($details['address']) ? (string) $details['address'] : null;
         unset($details['address']);
 
-       return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress, $pickupAt, $newAddressParts) {
+        return DB::transaction(function () use ($customer, $details, $paymentMethod, $fulfillment, $deliveryAddressId, $newDeliveryAddress, $pickupAt, $newAddressParts) {
             $cart = $this->carts->cartFor($customer);
             $items = $cart->items()->with('product')->get();
 
@@ -111,8 +110,10 @@ class CheckoutService
                 'delivery_address' => $deliveryAddress?->address,
                 'pickup_at' => $fulfillment === 'Pickup' ? $pickupAt : null,
                 'status' => 'Pending',                // staff confirm and fulfil the order later
+                'tracking_status' => 'Placed',        // first step of the order tracking timeline
                 'total_amount' => 0,
             ]);
+            $invoice->statusUpdates()->create(['status' => 'Placed']);
 
             $total = 0.0;
             foreach ($items as $item) {
@@ -159,7 +160,7 @@ class CheckoutService
      * Delivery fee for a cart: the higher of the fee for the number of items and the fee for the package weight,
      * like a courier's rate table. Products without a weight count as weightless, so the item-count fee applies.
      *
-     * @param  Collection<int, \App\Models\CartItem>  $items  cart lines with their product loaded
+     * @param  Collection<int, CartItem>  $items  cart lines with their product loaded
      */
     public function deliveryFee(Collection $items): float
     {

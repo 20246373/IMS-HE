@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\CustomerAddress;
 use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\User;
@@ -60,7 +61,7 @@ class CheckoutTest extends TestCase
     // What the area fields above are saved as: the one-line address shown on orders and receipts.
     private const WIGAN = 'Purok 3, Brgy. Wigan, Cordon, Isabela';
 
-    private function savedAddress(Customer $customer, bool $default = true): \App\Models\CustomerAddress
+    private function savedAddress(Customer $customer, bool $default = true): CustomerAddress
     {
         return $customer->addresses()->create(['address' => self::WIGAN, 'is_default' => $default] + $this->areaFields());
     }
@@ -183,7 +184,7 @@ class CheckoutTest extends TestCase
 
         $this->actingAs($customer, 'customer')->get(route('customer.orders.confirmation', $invoice))
             ->assertOk()->assertSee('Order Successfully Placed!')->assertSee('#'.$invoice->invoice_id)
-            ->assertSee('₱1,234.50')->assertSee('Pending')->assertSee(route('customer.orders.show', $invoice));
+            ->assertSee('₱1,234.50')->assertSee('Placed')->assertSee(route('customer.orders.show', $invoice));
     }
 
     public function test_missing_details_or_a_bad_payment_method_save_nothing(): void
@@ -485,7 +486,7 @@ class CheckoutTest extends TestCase
 
         $this->actingAs($customer, 'customer')->get(route('customer.orders.show', Invoice::firstOrFail()))
             ->assertOk()->assertSee('₱1,234.50')->assertSee('₱2,469.00')
-            ->assertSee('window.print()', false)->assertSee('Pending');
+            ->assertSee('window.print()', false)->assertSee('Placed')->assertSee('Order Tracking');
     }
 
     public function test_pickup_is_the_default_and_needs_no_address(): void
@@ -660,6 +661,7 @@ class CheckoutTest extends TestCase
         $this->assertSame('Credit/Debit Card', $invoice->payment->payment_method);
 
         $staff = User::create(['email' => 'supervisor-pay@example.com', 'password' => 'secret123', 'role' => User::STORE_SUPERVISOR, 'status' => User::STATUS_ACTIVE]);
+        $invoice = $this->readyToHandOver($invoice);   // the reference is asked for at the last step
         $this->actingAs($staff, 'web')->get(route('online-orders.show', $invoice))->assertOk()->assertSee('Transaction reference no.');
         $this->actingAs($staff, 'web')->patch(route('online-orders.complete', $invoice), [])->assertSessionHasErrors('reference_no');
         $this->actingAs($staff, 'web')->patch(route('online-orders.complete', $invoice), ['reference_no' => 'AB-12'])->assertSessionHasErrors('reference_no');

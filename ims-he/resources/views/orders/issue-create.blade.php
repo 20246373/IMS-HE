@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'File for Refund')
-@section('heading')File for Refund &mdash; Order #{{ $invoice->invoice_id }}@endsection
+@section('title', 'Return / Refund')
+@section('heading')Return / Refund &mdash; Order #{{ $invoice->invoice_id }}@endsection
 
 @section('content')
 @php $reportable = $invoice->items->filter(fn ($line) => $line->reportableQuantity() > 0); @endphp
@@ -22,10 +22,17 @@
   </table>
  @endif
 
- @if($reportable->isEmpty())
+ @if(! $invoice->canReportProblem())
+  {{-- Return / refund window: REPORT_DAYS after the order was delivered or picked up --}}
+  <p>Return and refund requests can be filed within {{ \App\Models\Invoice::REPORT_DAYS }} days after you receive the order. This order was received on {{ $invoice->receivedAt()?->format('M d, Y') }}.</p>
+  <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.index') }}">Back to My Orders</a></div>
+ @elseif($reportable->isEmpty())
   <p>Every item of this order already has a request. You can follow them above.</p>
   <div class="actions"><a class="btn btn-alt" href="{{ route('customer.orders.index') }}">Back to My Orders</a></div>
  @else
+  @if($invoice->receivedAt())
+   <p><small>You can file a request within {{ \App\Models\Invoice::REPORT_DAYS }} days after receiving the order, until {{ $invoice->receivedAt()->copy()->addDays(\App\Models\Invoice::REPORT_DAYS)->format('M d, Y') }}.</small></p>
+  @endif
   @if($invoice->issues->isNotEmpty())<h3>New request</h3>@endif
   <p>Tell us what is wrong with the item and what you would like us to do. Staff will check your report and approve or reject it.</p>
   <form method="POST" action="{{ route('customer.issues.store', $invoice) }}" enctype="multipart/form-data" class="plain-labels">

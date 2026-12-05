@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
-use App\Models\InvoiceItem;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\OrderIssue;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -33,6 +33,9 @@ class OrderIssueService
 
             if (! $invoice->isReceived()) {
                 throw ValidationException::withMessages(['order' => 'You can report a problem only after the order is completed.']);
+            }
+            if (! $invoice->canReportProblem()) {
+                throw ValidationException::withMessages(['order' => 'Return and refund requests can be filed within '.Invoice::REPORT_DAYS.' days after you receive the order.']);
             }
 
             $line = InvoiceItem::with('issues', 'product')

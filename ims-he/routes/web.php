@@ -166,6 +166,7 @@ Route::middleware(['auth:web', 'president.readonly', 'permission'])->group(funct
     Route::middleware('permission:online_orders.manage')->group(function () {
         Route::get('online-orders', [OrderManagementController::class, 'index'])->name('online-orders.index');
         Route::get('online-orders/{invoice}', [OrderManagementController::class, 'show'])->name('online-orders.show');
+        Route::patch('online-orders/{invoice}/advance', [OrderManagementController::class, 'advance'])->name('online-orders.advance');
         Route::patch('online-orders/{invoice}/complete', [OrderManagementController::class, 'complete'])->name('online-orders.complete');
         Route::patch('online-orders/{invoice}/cancel', [OrderManagementController::class, 'cancel'])->name('online-orders.cancel');
     });

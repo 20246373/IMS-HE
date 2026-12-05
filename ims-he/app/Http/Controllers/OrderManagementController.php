@@ -35,7 +35,18 @@ class OrderManagementController extends Controller
     {
         abort_unless($invoice->channel === 'Online', 404);
 
-        return view('orders.manage.show', ['invoice' => $invoice->load('items.product', 'customer', 'payment', 'issues.item.product')]);
+        return view('orders.manage.show', ['invoice' => $invoice->load('items.product', 'customer', 'payment', 'issues.item.product', 'statusUpdates.user')]);
+    }
+
+    /** Next tracking step: Confirmed, Packed, then Out for delivery / Ready for pickup. */
+    public function advance(Request $request, Invoice $invoice)
+    {
+        abort_unless($invoice->channel === 'Online', 404);
+
+        $invoice = $this->orders->advance($invoice, $request->user());
+
+        return redirect()->route('online-orders.show', $invoice)
+            ->with('status', "Order #{$invoice->invoice_id} is now {$invoice->trackingStatus()}.");
     }
 
     public function complete(Request $request, Invoice $invoice)
@@ -61,9 +72,9 @@ class OrderManagementController extends Controller
         $request->merge(['reference_no' => Payment::normalizeReference($request->input('reference_no'))]);
         $data = $request->validate(['reference_no' => $rules], $messages);
 
-        $this->orders->complete($invoice, $request->user(), $data['reference_no'] ?? null);
+        $invoice = $this->orders->complete($invoice, $request->user(), $data['reference_no'] ?? null);
 
-        return redirect()->route('online-orders.show', $invoice)->with('status', "Order #{$invoice->invoice_id} marked as Completed.");
+        return redirect()->route('online-orders.show', $invoice)->with('status', "Order #{$invoice->invoice_id} marked as {$invoice->trackingStatus()}.");
     }
 
     public function cancel(Request $request, Invoice $invoice)

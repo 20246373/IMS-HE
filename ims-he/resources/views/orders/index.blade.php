@@ -50,7 +50,7 @@
                         </td>
                         <td>{{ $o->payment?->payment_method ?? 'Cash' }}</td>
                         <td style="text-align: center;">
-                            @include('orders._status', ['status' => $o->status])
+                            @include('orders._status', ['status' => $o->status, 'label' => $o->trackingStatus()])
                         </td>
                         <td style="text-align: right;">
                             @php
@@ -58,7 +58,7 @@
                                 $reviewedIds = $o->reviews->pluck('product_id');
                                 $canReview = $received && $o->items->pluck('product_id')->diff($reviewedIds)->isNotEmpty();
                                 $hasReviews = $reviewedIds->isNotEmpty();
-                                $canRefund = $received && $o->items->contains(fn ($line) => $line->reportableQuantity() > 0);
+                                $canRefund = $o->canReportProblem() && $o->items->contains(fn ($line) => $line->reportableQuantity() > 0);
                                 $hasIssues = $o->issues->isNotEmpty();
                                 $outline = 'padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #ffffff; color: #1f3a5f; border: 1px solid #1f3a5f;';
                             @endphp
@@ -74,16 +74,16 @@
                                 @endif
 
                                 <a href="{{ route('customer.orders.show', $o) }}" class="btn-primary" style="{{ $outline }}">
-                                    View Receipt
+                                    {{ $o->status === 'Pending' ? 'Track Order' : 'View Receipt' }}
                                 </a>
 
                                 @if($canRefund)
                                     <a href="{{ route('customer.issues.create', $o) }}" class="btn-primary" style="padding: 0.4rem 0.75rem; font-size: 0.8rem; background: #b45309;">
-                                        File for Refund
+                                        Return / Refund
                                     </a>
                                 @elseif($received && $hasIssues)
                                     <a href="{{ route('customer.issues.create', $o) }}" class="btn-primary" style="{{ $outline }}">
-                                        View Refund Request
+                                        View Return / Refund
                                     </a>
                                 @endif
                             </div>

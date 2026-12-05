@@ -25,6 +25,11 @@ RUN composer dump-autoload --optimize --no-dev \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chmod -R 777 storage bootstrap/cache
 
+# Uploaded photos (products, reviews, damage proof) live in storage/app. On Railway that folder should be a
+# Volume mounted at /app/storage/app so uploads survive redeploys. A new volume starts empty and would hide the
+# sample product photos that come with the code, so keep a copy here; start.sh puts back any that are missing.
+RUN cp -a storage/app /opt/storage-app-seed
+
 COPY start.sh /start.sh
 RUN sed -i 's/\r$//' /start.sh && chmod +x /start.sh
 

@@ -68,7 +68,7 @@ class LedgerFeatureTest extends TestCase
 
     public function test_online_completion_records_one_income_and_repeating_action_does_not_duplicate_it(): void
     {
-        $invoice = $this->onlineOrder();
+        $invoice = $this->readyToHandOver($this->onlineOrder());
         $staff = $this->staff(User::EMPLOYEE);
 
         app(OrderManagementService::class)->complete($invoice, $staff);
@@ -214,7 +214,7 @@ class LedgerFeatureTest extends TestCase
 
     public function test_ledger_failure_rolls_back_order_completion(): void
     {
-        $invoice = $this->onlineOrder();
+        $invoice = $this->readyToHandOver($this->onlineOrder());
         $staff = $this->staff(User::EMPLOYEE);
         $mock = Mockery::mock(LedgerService::class);
         $mock->shouldReceive('recordSale')->once()->andThrow(new \RuntimeException('ledger failed'));
